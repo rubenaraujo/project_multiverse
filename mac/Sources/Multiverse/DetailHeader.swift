@@ -16,19 +16,19 @@ struct Header: View {
                 .buttonStyle(.bordered).disabled(true)
         } else if approveIsPrimary {
             Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(.bordered).disabled(store.detail == nil).help("⌘↩")
+                .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
                 .buttonStyle(.borderedProminent).disabled(store.detail == nil).help("The review found nothing to fix")
         } else if accepted && store.tab != .submit {
             Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(.bordered).disabled(store.detail == nil).help("⌘↩")
+                .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
             Button { store.tab = .submit } label: { Label("Continue to Submit", systemImage: "arrow.right") }
                 .buttonStyle(.borderedProminent).help("Choose the verdict and post (4)")
         } else {
             Button { store.startNow(pr) } label: {
                 phase == .queued ? Label("Queued · start now", systemImage: "clock") : Label(rerunLabel, systemImage: "sparkles")
             }
-            .prominent(store.draft == nil || phase == .queued)
+            .prominent(store.draft == nil || phase == .queued).tint(Color(nsColor: .systemBlue))
             .disabled(store.detail == nil).help("⌘↩")
         }
     }
@@ -123,7 +123,7 @@ struct Header: View {
                         moreMenu
                         if !approveIsPrimary {
                             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
-                                .buttonStyle(.bordered).disabled(store.detail == nil)
+                                .buttonStyle(.bordered).tint(Theme.accent).disabled(store.detail == nil)
                                 .help("Approve this PR without an AI review")
                         }
                         primaryAction(pr)

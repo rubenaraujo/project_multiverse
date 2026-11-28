@@ -128,7 +128,7 @@ private struct SubmitBar: View {
                 Spacer()
                 if pending > 0 {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.bordered).tint(Theme.accent)
                 }
                 Button { store.tab = .submit } label: { Label("Continue to Submit", systemImage: "arrow.right") }
                     .buttonStyle(.borderedProminent).help("Step 2: choose the verdict and post the review")
