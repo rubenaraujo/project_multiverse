@@ -58,6 +58,8 @@ struct SidebarView: View {
                                                 set: { if $0 { collapsed.remove(group.id) } else { collapsed.insert(group.id) } })) {
                         ForEach(group.prs) { pr in
                             PRRow(pr: pr, compact: compact).tag(pr.id)
+                                .listRowBackground(store.selection.contains(pr.id)
+                                    ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
                         }
                     } header: {
                         if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
@@ -71,7 +73,7 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
-            .tint(Color(nsColor: .systemBlue).opacity(0.35))
+            .background(NoSelectionHighlight())
             .onKeyPress("j") { store.moveSelection(1); return .handled }
             .onKeyPress("k") { store.moveSelection(-1); return .handled }
             .contextMenu(forSelectionType: String.self) { ids in
@@ -375,5 +377,21 @@ private struct CountBadge: View {
             .background(.black.opacity(0.28), in: Capsule())
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 4)
+    }
+}
+
+/// Turns off the table's solid selection highlight so rows can draw their own, softer one.
+private struct NoSelectionHighlight: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ v: NSView, context: Context) {
+        DispatchQueue.main.async {
+            guard let root = v.window?.contentView else { return }
+            let mine = v.convert(v.bounds, to: nil)
+            func walk(_ n: NSView) {
+                if let t = n as? NSTableView, t.convert(t.bounds, to: nil).intersects(mine) { t.selectionHighlightStyle = .none }
+                n.subviews.forEach(walk)
+            }
+            walk(root)
+        }
     }
 }
