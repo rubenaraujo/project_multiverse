@@ -173,6 +173,7 @@ struct MainView: View {
         @Bindable var store = store
         NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
+                .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 420)
         } detail: {
             if store.selection.count > 1 {
