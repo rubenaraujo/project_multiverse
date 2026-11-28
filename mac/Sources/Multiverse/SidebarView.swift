@@ -347,10 +347,11 @@ private struct GitHubTabsScope: View {
 
     var body: some View {
         Picker("Show", selection: $showAll) {
-            Text("Needs attention \(attention)").tag(false)
-            Text("All involved \(all)").tag(true)
+            Text("Needs attention").tag(false)
+            Text("All involved").tag(true)
         }
         .pickerStyle(.segmented).labelsHidden()
+        .accessibilityValue(showAll ? "\(all) pull requests" : "\(attention) need attention")
         .padding(.horizontal, Space.m).padding(.bottom, Space.s)
     }
 }
