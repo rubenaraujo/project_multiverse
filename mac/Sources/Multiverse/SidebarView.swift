@@ -30,21 +30,7 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var store = store
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                BrandImage(name: "github-mark").frame(height: 16).foregroundStyle(Theme.muted)
-                Text("Pull requests").font(.headline)
-                Spacer()
-                reviewMenu
-                Button { Task { await store.refresh() } } label: {
-                    if store.refreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
-                }
-                .buttonStyle(.borderless).help("Refresh (⌘R)").accessibilityLabel("Refresh pull requests")
-                .disabled(store.refreshing)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-
             GitHubTabsScope(showAll: $store.showAll, attention: store.prs.count, all: store.allPrs.count)
-            searchBar
 
             if store.runningCount > 0 || !store.queue.isEmpty {
                 HStack(spacing: 8) {
@@ -72,8 +58,6 @@ struct SidebarView: View {
                                                 set: { if $0 { collapsed.remove(group.id) } else { collapsed.insert(group.id) } })) {
                         ForEach(group.prs) { pr in
                             PRRow(pr: pr, compact: compact).environment(\.rowSelected, store.selection.contains(pr.id)).tag(pr.id)
-                                .listRowBackground(store.selection.contains(pr.id) ? Theme.selection : Color.clear)
-                                .listRowSeparatorTint(Theme.border)
                         }
                     } header: {
                         if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
@@ -86,8 +70,7 @@ struct SidebarView: View {
                     }
                 }
             }
-            .listStyle(.sidebar).scrollContentBackground(.hidden)
-            .tint(Theme.selection) // selection highlight; the system blue made the coloured text unreadable
+            .listStyle(.sidebar)
             .onKeyPress("j") { store.moveSelection(1); return .handled }
             .onKeyPress("k") { store.moveSelection(-1); return .handled }
             .contextMenu(forSelectionType: String.self) { ids in
@@ -123,8 +106,16 @@ struct SidebarView: View {
                 }
             }
         }
-        .background(.regularMaterial)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .searchable(text: $store.filterText, placement: .sidebar, prompt: "Filter pull requests")
+        .toolbar {
+            ToolbarItemGroup {
+                reviewMenu
+                filterMenu
+                Button { Task { await store.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .help("Refresh (⌘R)").disabled(store.refreshing)
+            }
+        }
     }
 
     private var footer: some View {
@@ -138,26 +129,12 @@ struct SidebarView: View {
             Text("Press ? for shortcuts")
         }
         .font(.caption).foregroundStyle(Theme.muted)
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .background(Theme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
+        .background(.bar)
     }
 
-    @ViewBuilder private var searchBar: some View {
+    @ViewBuilder private var filterMenu: some View {
         @Bindable var store = store
-        HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                TextField("Filter pull requests", text: $store.filterText).textFieldStyle(.plain).focused($searchFocused)
-                    .accessibilityLabel("Filter pull requests")
-                if !store.filterText.isEmpty {
-                    Button { store.filterText = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(Theme.muted).accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(searchFocused ? Theme.info : Theme.border, lineWidth: 1))
             Menu {
                 Picker("Sort by", selection: $store.sort) { ForEach(PrSort.allCases) { Text($0.rawValue).tag($0) } }
                 Divider()
@@ -174,12 +151,9 @@ struct SidebarView: View {
             } label: {
                 let on = store.filtersActive || store.sort != .repo
                 Label("View", systemImage: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                    .font(.callout).foregroundStyle(on ? Theme.info : Theme.muted)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sort, filter and density")
+            .help("Sort, filter and density")
             .accessibilityLabel("Sort and filter")
-        }
-        .padding(.horizontal, 14).padding(.bottom, 8)
     }
 
     private var reviewMenu: some View {
@@ -194,7 +168,7 @@ struct SidebarView: View {
         } label: {
             Label("Review", systemImage: "sparkles")
         }
-        .menuStyle(.borderlessButton).fixedSize().help("Review several PRs")
+        .help("Review several PRs")
         .accessibilityLabel("Review several pull requests")
     }
 }
@@ -293,7 +267,7 @@ struct Avatar: View {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 Text(String(name.prefix(1)).uppercased()).font(.caption.weight(.bold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(color.gradient)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(color)
             }
         }
         .frame(width: 26, height: 26).clipShape(Circle())

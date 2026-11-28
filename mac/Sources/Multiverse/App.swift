@@ -46,12 +46,9 @@ struct MultiverseApp: App {
         } label: {
             Label(store.prs.isEmpty ? "Multiverse" : "\(store.prs.count)", systemImage: "arrow.triangle.pull")
         }
-        Window("Settings", id: "settings") {
+        Settings {
             SettingsView().environment(store).environment(settings).preferredColorScheme(.dark)
         }
-        .keyboardShortcut(",", modifiers: .command)
-        .defaultSize(width: 1100, height: 760)
-        .windowResizability(.contentMinSize)
     }
 }
 
@@ -77,7 +74,7 @@ struct MenuBarList: View {
 
     private func bringToFront() {
         NSApp.activate(ignoringOtherApps: true)
-        for w in NSApp.windows where w.canBecomeMain { w.deminiaturize(nil); w.makeKeyAndOrderFront(nil); break }
+        for w in NSApp.windows where w.canBecomeMain && w.identifier?.rawValue.lowercased().contains("settings") != true { w.deminiaturize(nil); w.makeKeyAndOrderFront(nil); break }
     }
 }
 
@@ -88,7 +85,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
                 guard let self, let store = self.store, let w = e.window ?? NSApp.keyWindow, w.sheetParent == nil, w.attachedSheet == nil,
-                      w.identifier?.rawValue.contains("settings") != true,
+                      w.identifier?.rawValue.lowercased().contains("settings") != true,
                       e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                       !(w.firstResponder is NSText), let k = e.characters, k.count == 1 else { return e }
                 return MainActor.assumeIsolated { store.handleKey(k) } ? nil : e
@@ -158,19 +155,20 @@ struct StateView: View {
     let icon: String, title: String, message: String
     var action: (title: String, run: () -> Void)?
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            Text(title).font(.title3.weight(.semibold))
-            Text(message).foregroundStyle(Theme.muted).multilineTextAlignment(.center).textSelection(.enabled)
-            if let a = action { Button(a.title, action: a.run).buttonStyle(.bordered).padding(.top, 4) }
+        ContentUnavailableView {
+            Label(title, systemImage: icon)
+        } description: {
+            Text(message).textSelection(.enabled)
+        } actions: {
+            if let a = action { Button(a.title, action: a.run).buttonStyle(.bordered) }
         }
-        .padding(32).frame(maxWidth: 480)
+        .frame(maxWidth: 480)
     }
 }
 
 struct MainView: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var store = store
@@ -185,7 +183,7 @@ struct MainView: View {
                     VStack(spacing: 12) {
                         StateView(icon: "wifi.exclamationmark", title: "Could not load pull requests", message: e,
                                   action: ("Try again", { Task { await store.refresh() } }))
-                        Button("Open Settings") { openWindow(id: "settings") }.buttonStyle(.link)
+                        Button("Open Settings") { openSettings() }.buttonStyle(.link)
                         if let t = store.lastUpdated { Text("Last updated \(t.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.muted) }
                     }
                 } else {
@@ -209,7 +207,7 @@ struct MainView: View {
             }
             ToolbarItem { AccountBadge() }
             ToolbarItem {
-                Button { openWindow(id: "settings") } label: { Label("Settings", systemImage: "gearshape") }
+                Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
                     .help("Settings (⌘,)")
             }
         }
@@ -218,7 +216,7 @@ struct MainView: View {
 
 struct AccountBadge: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @State private var open = false
 
     private var ok: Bool { store.auth?.copilot.isAuthenticated == true }
@@ -252,7 +250,7 @@ struct AccountBadge: View {
                 } else {
                     Label(store.auth == nil ? "Checking…" : "Copilot not signed in", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)
-                    Button("How to sign in") { open = false; openWindow(id: "settings") }.buttonStyle(.bordered)
+                    Button("How to sign in") { open = false; openSettings() }.buttonStyle(.bordered)
                 }
             }
             .padding(14).frame(minWidth: 220, alignment: .leading)
@@ -334,7 +332,7 @@ struct QuickOpen: View {
 
 struct WelcomeSheet: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     let done: () -> Void
 
     private let points: [(icon: String, title: String, text: String)] = [
@@ -359,7 +357,7 @@ struct WelcomeSheet: View {
             if let login = store.auth?.copilot.login { Text("Copilot signed in as \(login)").font(.callout).foregroundStyle(Theme.muted) }
             else { Text("Copilot is not signed in yet. Open the account menu in the toolbar.").font(.callout).foregroundStyle(Theme.warning) }
             HStack {
-                Button("Open Settings") { openWindow(id: "settings"); done() }.buttonStyle(.bordered)
+                Button("Open Settings") { openSettings(); done() }.buttonStyle(.bordered)
                 Spacer()
                 Button("Get started", action: done).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }

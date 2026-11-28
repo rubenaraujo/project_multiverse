@@ -47,34 +47,18 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                    TextField("Search settings", text: $query).textFieldStyle(.plain)
-                        .onSubmit { if let f = panes.first { pane = f } }
-                        .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6)).padding(.bottom, 6)
-                if panes.isEmpty { Text("No settings match").font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 6) }
-                ForEach(panes) { p in
-                    Button { pane = p } label: {
-                        Label { Text(p.rawValue) } icon: { Image(systemName: p.icon).frame(width: 18) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(pane == p ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 7))
-                            .foregroundStyle(pane == p ? Theme.text : Theme.muted)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(pane == p ? .isSelected : [])
-                }
-                Spacer()
-                SaveStatus()
+        NavigationSplitView {
+            List(panes, selection: $pane) { p in
+                Label(p.rawValue, systemImage: p.icon).tag(p)
             }
-            .padding(12).frame(width: 190).background(Theme.surface)
-            Divider().overlay(Theme.border)
+            .listStyle(.sidebar)
+            .overlay { if panes.isEmpty { ContentUnavailableView.search(text: query) } }
+            .safeAreaInset(edge: .bottom) { SaveStatus().padding(Space.m).frame(maxWidth: .infinity, alignment: .leading) }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 230, max: 280)
+            .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
+            .onSubmit(of: .search) { if let f = panes.first { pane = f } }
+            .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }
+        } detail: {
             Group {
                 if !model.loaded {
                     if case .failed(let e) = model.status { VStack(spacing: 12) {
@@ -98,7 +82,8 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 820, minHeight: 560).background(Theme.background)
+        .navigationTitle(pane.rawValue)
+        .frame(minWidth: 900, idealWidth: 1020, minHeight: 600, idealHeight: 720)
         .task {
             // The window can be restored before the backend is up, so keep trying for a while.
             for _ in 0..<40 where !model.loaded {
