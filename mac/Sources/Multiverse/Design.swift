@@ -37,7 +37,18 @@ enum Theme {
     static let mono = Font.system(.callout, design: .monospaced)
 }
 
+/// Multi-line text input that looks like a system text field.
+private struct EditorField: ViewModifier {
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(.hidden).padding(Space.s)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Radius.s))
+            .overlay(RoundedRectangle(cornerRadius: Radius.s).stroke(Theme.border))
+    }
+}
+
 extension View {
+    func editorField() -> some View { modifier(EditorField()) }
+
     /// Prominent (filled) or plain bordered system button, decided at run time.
     @ViewBuilder func prominent(_ on: Bool) -> some View {
         if on { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
@@ -57,7 +68,7 @@ struct Card<Content: View>: View {
             .padding(Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
-            .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(tint ?? Theme.border, lineWidth: 1))
+            .overlay { if let tint { RoundedRectangle(cornerRadius: Radius.m).stroke(tint, lineWidth: 1) } }
     }
 }
 

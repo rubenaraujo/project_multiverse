@@ -48,8 +48,7 @@ struct DiffView: View {
         HStack(spacing: 0) {
             if showFileList {
             VStack(spacing: 0) {
-                TextField("Filter files or search code", text: $filter).textFieldStyle(.plain).padding(8)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6)).padding(.horizontal, 10).padding(.top, 10)
+                TextField("Filter files or search code", text: $filter).textFieldStyle(.roundedBorder).padding(.horizontal, Space.m).padding(.top, Space.m)
                     .accessibilityLabel("Filter files")
                 if !files.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -322,18 +321,12 @@ private struct FileDiff: View {
                 Text(file.path).font(Theme.mono).textSelection(.enabled).lineLimit(1).truncationMode(.head).frame(minWidth: 60, alignment: .leading)
                 if let old = file.oldPath { Text("(renamed from \(old))").font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
                 Spacer()
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                    TextField("Find in file", text: $find).textFieldStyle(.plain).frame(width: toolbarW < 620 ? 70 : 130).focused($findFocused)
-                        .onChange(of: find) { findIndex = 0 }
-                        .accessibilityLabel("Find in file")
-                    if !find.isEmpty {
-                        Text(matches.isEmpty ? "0" : "\(findIndex + 1)/\(matches.count)").font(.caption).foregroundStyle(Theme.muted)
-                    }
+                TextField("Find in file", text: $find).textFieldStyle(.roundedBorder).frame(width: toolbarW < 620 ? 90 : 160).focused($findFocused)
+                    .onChange(of: find) { findIndex = 0 }
+                    .accessibilityLabel("Find in file")
+                if !find.isEmpty {
+                    Text(matches.isEmpty ? "0" : "\(findIndex + 1)/\(matches.count)").font(.caption).foregroundStyle(Theme.muted)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(findFocused ? Theme.info : Theme.border, lineWidth: 1))
                 if isMarkdown {
                     Toggle(isOn: $preview) { Label("Preview", systemImage: "text.alignleft") }
                         .toggleStyle(.button).help("Show the file rendered instead of as a diff")
@@ -495,14 +488,14 @@ private struct DiffRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(Theme.muted)
-        .font(.system(size: 12, design: .monospaced))
+        .font(Theme.mono)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 1)
         .background(selected ? Theme.selectedBg : bg)
         .overlay(alignment: .leading) {
             if (hover || selected) && line.kind != .hunk {
                 Button(action: onComment) {
-                    Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(.white)
                         .frame(width: 20, height: 20).background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.s))
                 }
                 .buttonStyle(.plain).padding(.leading, 52)
@@ -549,7 +542,7 @@ private struct InlineComment: View {
             }
             Text(comment.body).font(.callout).opacity(comment.status == "dropped" ? 0.5 : 1)
             if let s = comment.suggestion, !s.isEmpty {
-                Text(s).font(.system(size: 12, design: .monospaced)).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                Text(s).font(Theme.mono).padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
             }
         }

@@ -52,9 +52,7 @@ struct SubmitView: View {
                         Text("Comment").tag("COMMENT"); Text("Approve").tag("APPROVE"); Text("Request changes").tag("REQUEST_CHANGES")
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                     Text("Review message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-                    TextEditor(text: $message).scrollContentBackground(.hidden).padding(8)
-                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 90)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
+                    TextEditor(text: $message) .editorField().frame(minHeight: 90)
                         .overlay(alignment: .topLeading) {
                             if message.isEmpty { Text(event == "REQUEST_CHANGES" ? "Say what needs to change before this can merge…" : "Add a note for the author…").foregroundStyle(Theme.muted).padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false) }
                         }

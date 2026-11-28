@@ -262,11 +262,9 @@ struct EditSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit comment").font(.title3.weight(.semibold))
             Text("Comment").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $body_).font(.body).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 140)
+            TextEditor(text: $body_).font(.body) .editorField().frame(minHeight: 140)
             Text("Suggested code (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $suggestion).font(Theme.mono).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 80)
+            TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 80)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
@@ -407,8 +405,7 @@ struct NewCommentSheet: View {
                 .buttonStyle(.bordered).disabled(!hasText || !(line ?? 0 > 0) || path.isEmpty || polishing)
                 .help("Rewrites your comment following your review rules and style, and may suggest a code change")
             }
-            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 120)
+            TextEditor(text: $text).font(.body) .editorField().frame(minHeight: 120)
                 .accessibilityLabel("Comment")
             if let note { Label(note, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.info) }
             if side == "LEFT" {
@@ -416,8 +413,7 @@ struct NewCommentSheet: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             } else {
                 Text("Suggested code (optional): replaces the selected line\(endLine == nil ? "" : "s")").font(.subheadline).foregroundStyle(Theme.muted)
-                TextEditor(text: $suggestion).font(Theme.mono).scrollContentBackground(.hidden).padding(8)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 70)
+                TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 70)
                     .accessibilityLabel("Suggested code")
             }
             Toggle("Blocker (must be fixed before merging)", isOn: $blocker)

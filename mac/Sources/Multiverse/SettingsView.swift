@@ -151,7 +151,7 @@ struct Group2<Content: View>: View {
 
 struct FieldBox: ViewModifier {
     func body(content: Content) -> some View {
-        content.textFieldStyle(.plain).padding(8).background(Theme.raised, in: RoundedRectangle(cornerRadius: 7))
+        content.textFieldStyle(.roundedBorder)
     }
 }
 extension View { func fieldBox() -> some View { modifier(FieldBox()) } }

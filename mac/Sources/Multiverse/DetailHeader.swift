@@ -157,8 +157,7 @@ struct ApproveSheet: View {
             Text(pr.title).foregroundStyle(Theme.muted).lineLimit(2)
             if !live { Badge(text: "Dry run (posting disabled)", color: Theme.warning, icon: "lock.fill") }
             Text("Message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $message).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(height: 90)
+            TextEditor(text: $message) .editorField().frame(height: 90)
                     .disabled(sending).opacity(sending ? 0.5 : 1)
             if let note { Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(Theme.warning) }
             if sending { SendingStrip(text: "Approving") }
