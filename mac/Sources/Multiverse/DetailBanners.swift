@@ -12,7 +12,7 @@ struct SendingStrip: View {
                     Text("\(text) in \(max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0))s…").font(.callout.weight(.semibold))
                 }
                 Spacer()
-                Button("Undo") { store.undoSend() }.buttonStyle(SecondaryButton())
+                Button("Undo") { store.undoSend() }.buttonStyle(.bordered)
             } else {
                 Text("Sending to GitHub…").font(.callout.weight(.semibold))
                 Spacer()
@@ -66,7 +66,7 @@ struct ReviewProgress: View {
                     }
                     Spacer()
                     Button { store.cancelReview(pr) } label: { Label(st.cancelled ? "Cancelling…" : "Cancel", systemImage: "xmark.circle") }
-                        .buttonStyle(SecondaryButton()).disabled(st.cancelled)
+                        .buttonStyle(.bordered).disabled(st.cancelled)
                 }
             }
             .padding(.top, 4)

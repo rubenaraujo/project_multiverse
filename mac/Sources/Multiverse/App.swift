@@ -137,7 +137,7 @@ struct RootView: View {
                     HStack(spacing: 12) {
                         ProgressView().controlSize(.small)
                         Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…").font(.callout.weight(.medium))
-                        Button("Undo") { store.undoSend() }.buttonStyle(PrimaryButton()).keyboardShortcut("z", modifiers: .command)
+                        Button("Undo") { store.undoSend() }.buttonStyle(.borderedProminent).keyboardShortcut("z", modifiers: .command)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
@@ -146,10 +146,8 @@ struct RootView: View {
                 .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .motion(.easeOut(duration: 0.2), value: store.pendingSend)
-        .navigationTitle("")
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .motion(.easeOut(duration: 0.2), value: store.toast)
+        .motion(Motion.quick, value: store.pendingSend)
+        .motion(Motion.quick, value: store.toast)
         .sheet(isPresented: $store.showPalette) { QuickOpen() }
         .sheet(isPresented: $store.showHelp) { ShortcutsSheet() }
         .sheet(isPresented: Binding(get: { !onboarded && store.loadedPrs }, set: { if !$0 { onboarded = true } })) { WelcomeSheet(done: { onboarded = true }) }
@@ -164,7 +162,7 @@ struct StateView: View {
             Image(systemName: icon).font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
             Text(title).font(.title3.weight(.semibold))
             Text(message).foregroundStyle(Theme.muted).multilineTextAlignment(.center).textSelection(.enabled)
-            if let a = action { Button(a.title, action: a.run).buttonStyle(SecondaryButton()).padding(.top, 4) }
+            if let a = action { Button(a.title, action: a.run).buttonStyle(.bordered).padding(.top, 4) }
         }
         .padding(32).frame(maxWidth: 480)
     }
@@ -199,12 +197,16 @@ struct MainView: View {
                 // Gives the detail exactly the room the window offers, so rigid content can't push the layout wider than the window.
                 GeometryReader { g in
                     PRDetailView().frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-                        .id(store.selectedId).transition(.opacity).animation(.easeOut(duration: 0.15), value: store.selectedId)
+                        .id(store.selectedId).transition(.opacity).animation(Motion.quick, value: store.selectedId)
                 }
                 .clipped()
             }
         }
+        .navigationTitle(store.selection.count == 1 ? (store.selected.map { "\($0.repo) #\($0.number)" } ?? "Multiverse") : "Multiverse")
         .toolbar {
+            if store.selection.count == 1, store.selected != nil, store.detail != nil {
+                ToolbarItem(placement: .principal) { DetailTabPicker() }
+            }
             ToolbarItem { AccountBadge() }
             ToolbarItem {
                 Button { openWindow(id: "settings") } label: { Label("Settings", systemImage: "gearshape") }
@@ -250,7 +252,7 @@ struct AccountBadge: View {
                 } else {
                     Label(store.auth == nil ? "Checking…" : "Copilot not signed in", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)
-                    Button("How to sign in") { open = false; openWindow(id: "settings") }.buttonStyle(SecondaryButton())
+                    Button("How to sign in") { open = false; openWindow(id: "settings") }.buttonStyle(.bordered)
                 }
             }
             .padding(14).frame(minWidth: 220, alignment: .leading)
@@ -357,9 +359,9 @@ struct WelcomeSheet: View {
             if let login = store.auth?.copilot.login { Text("Copilot signed in as \(login)").font(.callout).foregroundStyle(Theme.muted) }
             else { Text("Copilot is not signed in yet. Open the account menu in the toolbar.").font(.callout).foregroundStyle(Theme.warning) }
             HStack {
-                Button("Open Settings") { openWindow(id: "settings"); done() }.buttonStyle(SecondaryButton())
+                Button("Open Settings") { openWindow(id: "settings"); done() }.buttonStyle(.bordered)
                 Spacer()
-                Button("Get started", action: done).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+                Button("Get started", action: done).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
         .padding(28).frame(width: 520).background(Theme.background)
@@ -385,7 +387,7 @@ struct ShortcutsSheet: View {
                 }
             }
             Text("Single keys are ignored while you type in a text field.").font(.caption).foregroundStyle(Theme.muted)
-            HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction) }
+            HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction) }
         }
         .padding(22).frame(width: 440).background(Theme.background)
     }

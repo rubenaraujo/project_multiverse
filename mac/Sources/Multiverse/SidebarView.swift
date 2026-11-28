@@ -109,14 +109,14 @@ struct SidebarView: View {
                     VStack(spacing: 8) {
                         if store.filtersActive {
                             Text("No PRs match your filters").foregroundStyle(Theme.muted)
-                            Button("Clear filters") { store.clearFilters() }.buttonStyle(SecondaryButton())
+                            Button("Clear filters") { store.clearFilters() }.buttonStyle(.bordered)
                         } else {
                             Image(systemName: showAll ? "tray" : "checkmark.seal").font(.largeTitle).foregroundStyle(showAll ? Theme.muted : Theme.accent)
                             Text(showAll ? "No open PRs involve you" : "All caught up").font(.headline)
                             if !showAll { Text("Nothing is waiting for you.").font(.callout).foregroundStyle(Theme.muted) }
                             HStack {
-                                Button("Refresh") { Task { await store.refresh() } }.buttonStyle(SecondaryButton())
-                                if !showAll, !store.others.isEmpty { Button("See all involved") { store.showAll = true }.buttonStyle(SecondaryButton()) }
+                                Button("Refresh") { Task { await store.refresh() } }.buttonStyle(.bordered)
+                                if !showAll, !store.others.isEmpty { Button("See all involved") { store.showAll = true }.buttonStyle(.bordered) }
                             }
                         }
                     }
@@ -373,28 +373,11 @@ private struct GitHubTabsScope: View {
     let all: Int
 
     var body: some View {
-        HStack(spacing: 0) {
-            seg("Needs attention", count: attention, active: !showAll, highlight: attention > 0) { showAll = false }
-            seg("All involved", count: all, active: showAll, highlight: false) { showAll = true }
+        Picker("Show", selection: $showAll) {
+            Text("Needs attention \(attention)").tag(false)
+            Text("All involved \(all)").tag(true)
         }
-        .padding(2).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.border, lineWidth: 1))
-        .padding(.horizontal, 14).padding(.bottom, 8)
-    }
-
-    private func seg(_ title: String, count: Int, active: Bool, highlight: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Text(title).font(.caption.weight(active ? .semibold : .regular))
-                Text("\(count)").font(.caption.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(highlight ? Theme.accent.opacity(0.25) : Theme.border.opacity(0.6), in: Capsule())
-                    .foregroundStyle(highlight ? Theme.accent : Theme.muted)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 5)
-            .background(active ? Theme.surface : Color.clear, in: RoundedRectangle(cornerRadius: 5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(count)").accessibilityAddTraits(active ? .isSelected : [])
+        .pickerStyle(.segmented).labelsHidden()
+        .padding(.horizontal, Space.m).padding(.bottom, Space.s)
     }
 }

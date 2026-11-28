@@ -85,7 +85,7 @@ struct SourcesPane: View {
             }
             Group2(title: "Test these settings", help: "Runs the search with the current settings without changing the list.") {
                 Button { Task { await test() } } label: { testing ? AnyView(ProgressView().controlSize(.small)) : AnyView(Text("Test")) }
-                    .buttonStyle(SecondaryButton()).disabled(testing)
+                    .buttonStyle(.bordered).disabled(testing)
                 if let error { Text(error).font(.callout).foregroundStyle(Theme.danger) }
                 if let p = preview {
                     Text("\(p.count) pull request\(p.count == 1 ? "" : "s") would be listed").font(.callout.weight(.medium))
@@ -120,7 +120,7 @@ struct ProfilesPane: View {
                                 .padding(8).background(selected == p.id ? Theme.raised : Theme.surface, in: RoundedRectangle(cornerRadius: 7))
                         }.buttonStyle(.plain)
                     }
-                    Button { add() } label: { Label("New profile", systemImage: "plus") }.buttonStyle(SecondaryButton())
+                    Button { add() } label: { Label("New profile", systemImage: "plus") }.buttonStyle(.bordered)
                 }.frame(width: 200)
                 if let idx = model.settings.profiles.firstIndex(where: { $0.id == selected }) {
                     editor($model.settings.profiles[idx])
@@ -174,7 +174,7 @@ struct ProfilesPane: View {
                 Text(p.wrappedValue.customRules ? "Edit them in Review rules by choosing this profile in the scope menu. They started as a copy of the global rules."
                                                 : "The global review rules are used.").font(.callout).foregroundStyle(Theme.muted)
             }
-            Button("Delete profile", role: .destructive) { confirmDelete = true }.buttonStyle(SecondaryButton())
+            Button("Delete profile", role: .destructive) { confirmDelete = true }.buttonStyle(.bordered)
                 .confirmationDialog("Delete “\(p.wrappedValue.name)”?", isPresented: $confirmDelete) {
                     Button("Delete", role: .destructive) { delete(p.wrappedValue.id) }
                     Button("Keep", role: .cancel) {}
@@ -238,7 +238,7 @@ private struct InstructionList: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 TextField("e.g. Check that new endpoints have tests", text: $input).fieldBox().onSubmit(add).accessibilityLabel("New instruction")
-                Button("Add", action: add).buttonStyle(PrimaryButton()).disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Add", action: add).buttonStyle(.borderedProminent).disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             ForEach($items) { $i in
                 HStack {

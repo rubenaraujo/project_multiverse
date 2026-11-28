@@ -142,7 +142,7 @@ private struct FileRow: View {
             if comments > 0 { Badge(text: "\(comments)", color: Theme.warning, icon: "text.bubble") }
         }
         .opacity(viewed ? 0.55 : 1)
-        .motion(.easeOut(duration: 0.15), value: viewed)
+        .motion(Motion.quick, value: viewed)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(file.path), \(statusName), \(adds) added, \(dels) removed\(comments > 0 ? ", \(comments) proposed comments" : "")")
     }
@@ -338,20 +338,23 @@ private struct FileDiff: View {
                     Toggle(isOn: $preview) { Label("Preview", systemImage: "text.alignleft") }
                         .toggleStyle(.button).help("Show the file rendered instead of as a diff")
                 }
-                Segmented(selection: $split, options: [SegOption(value: false, icon: "rectangle.grid.1x2", help: "Unified"),
-                                                       SegOption(value: true, icon: "rectangle.split.2x1", help: "Side by side")], label: "Diff layout")
+                Picker("Layout", selection: $split) {
+                    Image(systemName: "rectangle.grid.1x2").tag(false).help("Unified")
+                    Image(systemName: "rectangle.split.2x1").tag(true).help("Side by side")
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Diff layout")
                 Adaptive(compact: toolbarW < 780) { HStack(spacing: 8) {
                 if canExpand {
                     Button { Task { await toggleExpand() } } label: {
                         if expanding { ProgressView().controlSize(.small) }
                         else { Label(expanded == nil ? "Expand all" : "Collapse", systemImage: expanded == nil ? "arrow.up.and.down.text.horizontal" : "arrow.down.right.and.arrow.up.left") }
                     }
-                    .buttonStyle(SecondaryButton()).disabled(expanding).help("Show the whole file, not just the changed hunks")
+                    .buttonStyle(.bordered).disabled(expanding).help("Show the whole file, not just the changed hunks")
                 }
                 Button { store.toggleViewed(file.path) } label: {
                     Label("Viewed", systemImage: store.isViewed(file.path) ? "checkmark.square.fill" : "square")
                 }
-                .buttonStyle(SecondaryButton()).help("Mark this file as viewed (V)")
+                .buttonStyle(.bordered).help("Mark this file as viewed (V)")
                 } }.layoutPriority(1)
                 if toolbarW >= 620 {
                     Badge(text: "+\(file.adds)", color: Theme.accent)
@@ -500,7 +503,7 @@ private struct DiffRow: View {
             if (hover || selected) && line.kind != .hunk {
                 Button(action: onComment) {
                     Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Theme.link, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(width: 20, height: 20).background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.s))
                 }
                 .buttonStyle(.plain).padding(.leading, 52)
                 .help("Add a comment on this line. Drag over the line numbers to select a block.")

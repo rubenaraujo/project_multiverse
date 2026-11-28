@@ -8,10 +8,7 @@ struct PRDetailView: View {
         VStack(spacing: 0) {
             if store.config?.allowPosting == false { DryRunBanner() }
             if let pr = store.selected { Header(pr: pr) }
-            GitHubTabs(selection: $store.tab, counts: [.diff: store.detail?.info.changedFiles ?? 0, .review: store.draft?.comments.count ?? 0,
-                                                         .submit: store.draft?.comments.filter { $0.status == "accepted" }.count ?? 0])
-            Divider().overlay(Theme.border)
-
+            Divider()
             Group {
                 if store.loadingDetail && store.detail == nil {
                     VStack(spacing: 10) { ProgressView(); Text("Loading PR…").foregroundStyle(Theme.muted) }.frame(maxHeight: .infinity)

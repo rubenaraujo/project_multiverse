@@ -6,30 +6,47 @@ extension Color {
     }
 }
 
-/// GitHub Primer dark tokens, so the app looks like github.com.
+/// Spacing scale (4-pt grid) and corner radii shared by every view.
+enum Space {
+    static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24
+}
+
+enum Radius {
+    static let s: CGFloat = 6, m: CGFloat = 10, l: CGFloat = 14
+}
+
+/// System semantic colours. The app is dark, but every colour follows the system palette, contrast settings included.
 enum Theme {
-    static let background = Color(hex: 0x0D1117)
-    static let surface = Color(hex: 0x161B22)
-    static let raised = Color(hex: 0x21262D)
-    static let selection = Color(hex: 0x1F3A5F)
-    static let border = Color(hex: 0x30363D)
-    static let text = Color(hex: 0xE6EDF3)
-    static let muted = Color(hex: 0x8D96A0)
-    static let accent = Color(hex: 0x3FB950)
-    static let button = Color(hex: 0x238636)
-    static let onAccent = Color.white
-    static let danger = Color(hex: 0xF85149)
-    static let warning = Color(hex: 0xD29922)
-    static let info = Color(hex: 0x58A6FF)
-    static let link = Color(hex: 0x1F6FEB)
-    static let tabUnderline = Color(hex: 0xF78166)
-    static let addBg = Color(hex: 0x2EA043).opacity(0.15)
-    static let addGutter = Color(hex: 0x3FB950).opacity(0.30)
-    static let delBg = Color(hex: 0xF85149).opacity(0.15)
-    static let delGutter = Color(hex: 0xF85149).opacity(0.30)
-    static let hunkBg = Color(hex: 0x388BFD).opacity(0.12)
-    static let selectedBg = Color(hex: 0xBB8009).opacity(0.28)
+    static let background = Color(nsColor: .windowBackgroundColor)
+    static let surface = Color(nsColor: .controlBackgroundColor)
+    static let raised = Color(nsColor: .quaternarySystemFill)
+    static let selection = Color.accentColor
+    static let border = Color(nsColor: .separatorColor)
+    static let text = Color.primary
+    static let muted = Color.secondary
+    static let accent = Color(nsColor: .systemGreen)
+    static let danger = Color(nsColor: .systemRed)
+    static let warning = Color(nsColor: .systemOrange)
+    static let info = Color.accentColor
+    static let addBg = Color(nsColor: .systemGreen).opacity(0.15)
+    static let addGutter = Color(nsColor: .systemGreen).opacity(0.30)
+    static let delBg = Color(nsColor: .systemRed).opacity(0.15)
+    static let delGutter = Color(nsColor: .systemRed).opacity(0.30)
+    static let hunkBg = Color.accentColor.opacity(0.12)
+    static let selectedBg = Color(nsColor: .systemYellow).opacity(0.28)
     static let mono = Font.system(.callout, design: .monospaced)
+}
+
+extension View {
+    /// Prominent (filled) or plain bordered system button, decided at run time.
+    @ViewBuilder func prominent(_ on: Bool) -> some View {
+        if on { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+    }
+}
+
+enum Motion {
+    static let quick = Animation.snappy(duration: 0.2)
+    static let smooth = Animation.smooth(duration: 0.25)
 }
 
 struct Card<Content: View>: View {
@@ -37,10 +54,10 @@ struct Card<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content
-            .padding(14)
+            .padding(Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint ?? Theme.border, lineWidth: 1))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(tint ?? Theme.border, lineWidth: 1))
     }
 }
 
@@ -128,68 +145,31 @@ func badgeHelp(_ t: String) -> String? {
     ][t] ?? (t.hasPrefix("Resolved by") ? "The conversation was marked resolved by this person." : nil)
 }
 
-struct PrimaryButton: ButtonStyle {
-    var destructive = false
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            .font(.callout.weight(.semibold))
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .foregroundStyle(enabled ? Theme.onAccent : Theme.muted)
-            .background(enabled ? (destructive ? Color(hex: 0xDA3633) : Theme.button) : Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.1), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.8 : 1)
-    }
-}
-
-struct SecondaryButton: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            .font(.callout)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .foregroundStyle(enabled ? Theme.text : Theme.muted)
-            .background(configuration.isPressed ? Color(hex: 0x30363D) : Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0x363B42), lineWidth: 1))
-    }
-}
-
-/// GitHub-style tab bar: text tabs with an orange underline on the selected one.
-struct GitHubTabs: View {
-    @Binding var selection: DetailTab
-    var counts: [DetailTab: Int] = [:]
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(DetailTab.allCases) { t in
-                Button { selection = t } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: t.icon).imageScale(.small).foregroundStyle(Theme.muted)
-                        Text(t.rawValue).fontWeight(selection == t ? .semibold : .regular)
-                        if let n = counts[t], n > 0 {
-                            Text("\(n)").font(.caption.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Theme.raised, in: Capsule())
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(selection == t ? Theme.tabUnderline : .clear).frame(height: 2)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(Theme.text)
-                .accessibilityAddTraits(selection == t ? .isSelected : [])
-            }
-            Spacer()
+/// The detail tabs as a native segmented control; counts show what is waiting in each.
+struct DetailTabPicker: View {
+    @Environment(Store.self) private var store
+    private func count(_ t: DetailTab) -> Int {
+        switch t {
+        case .diff: store.detail?.info.changedFiles ?? 0
+        case .review: store.draft?.comments.count ?? 0
+        case .submit: store.draft?.comments.filter { $0.status == "accepted" }.count ?? 0
+        case .chat: 0
         }
-        .padding(.horizontal, 12)
+    }
+    var body: some View {
+        @Bindable var store = store
+        Picker("View", selection: $store.tab) {
+            ForEach(DetailTab.allCases) { t in
+                Text(count(t) > 0 ? "\(t.rawValue) \(count(t))" : t.rawValue).tag(t)
+            }
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 }
 
 /// Animations are skipped when the user asked macOS to reduce motion.
 @MainActor func animate(_ body: () -> Void) {
-    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { body() } else { withAnimation(.easeOut(duration: 0.18), body) }
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { body() } else { withAnimation(Motion.quick, body) }
 }
 
 extension View {
@@ -220,47 +200,5 @@ struct Adaptive<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         if compact { content.labelStyle(.iconOnly) } else { content }
-    }
-}
-
-struct SegOption<T: Hashable>: Identifiable {
-    let value: T
-    var title: String = ""
-    var icon: String? = nil
-    var help: String? = nil
-    var id: T { value }
-}
-
-/// Themed segmented control: the system one always draws in the accent colour, which clashes with the palette.
-struct Segmented<T: Hashable>: View {
-    @Binding var selection: T
-    let options: [SegOption<T>]
-    var label = ""
-    var fill = false
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options) { o in
-                let on = o.value == selection
-                Button { selection = o.value } label: {
-                    HStack(spacing: 5) {
-                        if let i = o.icon { Image(systemName: i) }
-                        if !o.title.isEmpty { Text(o.title) }
-                    }
-                    .font(.callout.weight(on ? .semibold : .regular)).lineLimit(1)
-                    .padding(.horizontal, 12).padding(.vertical, 5)
-                    .frame(maxWidth: fill ? .infinity : nil)
-                    .foregroundStyle(on ? Theme.text : Theme.muted)
-                    .background(on ? Theme.border : .clear, in: RoundedRectangle(cornerRadius: 5))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help(o.help ?? o.title)
-                .accessibilityLabel(o.title.isEmpty ? (o.help ?? "") : o.title).accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(2).background(Theme.raised, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.border, lineWidth: 1))
-        .fixedSize(horizontal: !fill, vertical: true)
-        .accessibilityElement(children: .contain).accessibilityLabel(label)
     }
 }

@@ -15,7 +15,7 @@ struct BatchView: View {
                     }
                     Spacer()
                     Button { store.enqueue(list) } label: { Label("Review \(list.count) PRs", systemImage: "sparkles") }
-                        .buttonStyle(PrimaryButton())
+                        .buttonStyle(.borderedProminent)
                 }
                 ForEach(list) { pr in
                     Card {
@@ -26,7 +26,7 @@ struct BatchView: View {
                             }
                             Spacer()
                             ReviewBadge(pr: pr)
-                            Button("Open") { store.selection = [pr.id] }.buttonStyle(SecondaryButton())
+                            Button("Open") { store.selection = [pr.id] }.buttonStyle(.bordered)
                         }
                     }
                 }

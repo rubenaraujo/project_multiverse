@@ -122,7 +122,7 @@ private struct SplitHalf: View {
             if hover && commentable, let line {
                 Button { onComment(line, side) } label: {
                     Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Theme.link, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(width: 20, height: 20).background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.s))
                 }
                 .buttonStyle(.plain).padding(.leading, 46).help("Add a comment on this line").accessibilityLabel("Add comment on this line")
             }

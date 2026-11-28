@@ -13,7 +13,9 @@ struct RulesPane: View {
         let enabled = all.flatMap(\.items).filter(\.enabled).count, total = all.flatMap(\.items).count
         Pane(title: "Review rules", subtitle: "Switch rules on or off, edit them, or add your own. Applies to the next review.", wide: true) {
             HStack {
-                Segmented(selection: $kind, options: [SegOption(value: "focus", title: "What to look for"), SegOption(value: "skip", title: "What to skip")], label: "Rule list")
+                Picker("Rule list", selection: $kind) {
+                    Text("What to look for").tag("focus"); Text("What to skip").tag("skip")
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 RulesScopePicker()
                 Spacer()
                 Text("\(enabled) of \(total) on").font(.caption).foregroundStyle(Theme.muted)
@@ -27,7 +29,7 @@ struct RulesPane: View {
             if kind == "focus" {
                 HStack {
                     TextField("New area, e.g. Accessibility", text: $newArea).fieldBox().onSubmit(addArea)
-                    Button("Add area", action: addArea).buttonStyle(PrimaryButton())
+                    Button("Add area", action: addArea).buttonStyle(.borderedProminent)
                         .disabled(newArea.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -102,7 +104,7 @@ private struct SectionCard: View {
                     }
                 }
                 Button { section.items.append(RuleItem(text: "")) } label: { Label("Add rule", systemImage: "plus") }
-                    .buttonStyle(SecondaryButton())
+                    .buttonStyle(.bordered)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
