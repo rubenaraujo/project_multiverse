@@ -114,7 +114,7 @@ struct SidebarView: View {
                 filterMenu
                 Button { Task { await store.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .help("Refresh (⌘R)").disabled(store.refreshing)
-            }
+            }.flat()
         }
     }
 

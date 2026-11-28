@@ -203,11 +203,11 @@ struct MainView: View {
             if store.selection.count == 1, store.selected != nil, store.detail != nil {
                 ToolbarItem(placement: .principal) { DetailTabPicker() }
             }
-            ToolbarItem { AccountBadge() }
+            ToolbarItem { AccountBadge() }.flat()
             ToolbarItem {
                 Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
                     .help("Settings (⌘,)")
-            }
+            }.flat()
         }
     }
 }

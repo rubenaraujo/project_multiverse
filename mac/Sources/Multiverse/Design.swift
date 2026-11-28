@@ -228,3 +228,11 @@ struct Adaptive<Content: View>: View {
         if compact { content.labelStyle(.iconOnly) } else { content }
     }
 }
+
+
+extension ToolbarContent {
+    /// Removes the Liquid Glass capsule behind toolbar items on macOS 26.
+    @ToolbarContentBuilder func flat() -> some ToolbarContent {
+        if #available(macOS 26, *) { self.sharedBackgroundVisibility(.hidden) } else { self }
+    }
+}
