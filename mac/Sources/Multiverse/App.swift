@@ -208,8 +208,10 @@ struct MainView: View {
                     .help("Show or hide the sidebar")
             }.flat()
             ToolbarItem {
-                Button { Task { await store.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .help("Refresh (⌘R)").disabled(store.refreshing)
+                Button { Task { await store.refresh() } } label: {
+                    if store.refreshing { ProgressView().controlSize(.small) } else { Label("Refresh", systemImage: "arrow.clockwise") }
+                }
+                .help(store.refreshing ? "Checking for new pull requests…" : "Refresh (⌘R)").disabled(store.refreshing)
             }.flat()
             ToolbarItem { AccountBadge() }.flat()
             ToolbarItem {

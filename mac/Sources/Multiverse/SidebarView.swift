@@ -122,14 +122,18 @@ struct SidebarView: View {
 
     private var footer: some View {
         HStack {
-            if let t = store.lastUpdated {
+            if store.refreshing {
+                HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Checking for new pull requests…") }
+                    .transition(.opacity)
+            } else if let t = store.lastUpdated {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text("Updated \(t.formatted(.relative(presentation: .named)))")
                 }
             }
             Spacer()
-            Text("Press ? for shortcuts")
+            if !store.refreshing { Text("Press ? for shortcuts") }
         }
+        .animation(Motion.quick, value: store.refreshing)
         .font(.caption).foregroundStyle(Theme.muted)
         .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
         .background(.bar)
