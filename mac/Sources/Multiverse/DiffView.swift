@@ -545,6 +545,20 @@ private struct InlineComment: View {
                 Text(s).font(Theme.mono).padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
             }
+            if comment.manual != true, comment.status != "posted", comment.invalid == nil {
+                HStack(spacing: 8) {
+                    if comment.status == "pending" {
+                        Button { Task { await store.setStatus(comment, "accepted") } } label: { Label("Accept", systemImage: "checkmark.circle") }
+                            .buttonStyle(.bordered).tint(Theme.accent)
+                        Button { Task { await store.setStatus(comment, "dropped") } } label: { Label("Drop", systemImage: "xmark.circle") }
+                            .buttonStyle(.bordered)
+                    } else {
+                        Button { Task { await store.setStatus(comment, comment.status) } } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .controlSize(.small)
+            }
         }
         .padding(12).frame(maxWidth: 760, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
