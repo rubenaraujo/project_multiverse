@@ -45,7 +45,7 @@ struct DiffView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HSplitView {
             if showFileList {
             VStack(spacing: 0) {
                 TextField("Filter files or search code", text: $filter).textFieldStyle(.roundedBorder).padding(.horizontal, Space.m).padding(.top, Space.m)
@@ -84,8 +84,7 @@ struct DiffView: View {
                 .onKeyPress("u") { nextUnviewed(); return .handled }
                 .onKeyPress("v") { if let c = current { store.toggleViewed(c.path) }; return .handled }
             }
-            .frame(width: 280).background(Theme.surface)
-            Divider().overlay(Theme.border)
+            .frame(minWidth: 220, idealWidth: 280, maxWidth: 420).background(Theme.surface)
             }
 
             if !parsed {

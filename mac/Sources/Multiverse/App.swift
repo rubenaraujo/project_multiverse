@@ -121,8 +121,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if let t = store.toast {
                 Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.danger, lineWidth: 1))
+                    .floatingPanel(tint: Theme.danger)
                     .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
             }
@@ -137,8 +136,7 @@ struct RootView: View {
                         Button("Undo") { store.undoSend() }.buttonStyle(.borderedProminent).keyboardShortcut("z", modifiers: .command)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.warning, lineWidth: 1))
+                    .floatingPanel(tint: Theme.warning)
                 }
                 .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
             }

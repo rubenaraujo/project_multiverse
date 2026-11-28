@@ -46,7 +46,22 @@ private struct EditorField: ViewModifier {
     }
 }
 
+/// Floating chrome (toasts, the undo pill): Liquid Glass on macOS 26, a system material before.
+private struct FloatingPanel: ViewModifier {
+    let tint: Color
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.m)
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular.tint(tint.opacity(0.25)), in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape).overlay(shape.stroke(tint, lineWidth: 1))
+        }
+    }
+}
+
 extension View {
+    func floatingPanel(tint: Color) -> some View { modifier(FloatingPanel(tint: tint)) }
+
     func editorField() -> some View { modifier(EditorField()) }
 
     /// Prominent (filled) or plain bordered system button, decided at run time.
