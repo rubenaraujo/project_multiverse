@@ -34,6 +34,9 @@ struct MultiverseApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Keyboard Shortcuts") { store.showHelp = true }.keyboardShortcut("/", modifiers: .command)
+                Divider()
+                Button("Show Logs") { Backend.openLogs() }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("Reveal Logs in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Backend.logFile]) }
             }
             CommandGroup(after: .sidebar) {
                 ForEach(Array(DetailTab.allCases.enumerated()), id: \.element) { i, t in
