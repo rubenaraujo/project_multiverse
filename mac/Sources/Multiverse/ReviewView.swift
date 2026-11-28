@@ -21,8 +21,10 @@ struct ReviewView: View {
 
     private var filterBar: some View {
         HStack(spacing: 10) {
-            Segmented(selection: $severity, options: [SegOption(value: "all", title: "All"), SegOption(value: "blocker", title: "Blockers"),
-                                                       SegOption(value: "optional", title: "Optional"), SegOption(value: "pending", title: "Pending")], label: "Filter comments")
+            Picker("Show", selection: $severity) {
+                Text("All").tag("all"); Text("Blockers").tag("blocker"); Text("Optional").tag("optional"); Text("Pending").tag("pending")
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize().tint(.gray).accessibilityLabel("Filter comments")
             Toggle("Group by file", isOn: $byFile).toggleStyle(.checkbox).font(.callout)
             Spacer()
             Text("\(filtered.count) of \(store.draft?.comments.count ?? 0)").font(.caption).foregroundStyle(Theme.muted)
@@ -36,7 +38,7 @@ struct ReviewView: View {
                 HStack {
                     Spacer()
                     Button { adding = true } label: { Label("Add comment", systemImage: "plus.bubble") }
-                        .buttonStyle(SecondaryButton()).disabled(store.detail == nil)
+                        .buttonStyle(.bordered).disabled(store.detail == nil)
                         .help("Leave your own comment on a file and line")
                 }
                 if let d = store.draft {
@@ -74,7 +76,7 @@ struct ReviewView: View {
                             Text("Run one to get comments you can accept, edit or drop.").font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Button("Skip AI and go to Submit") { store.tab = .submit }.buttonStyle(SecondaryButton())
+                        Button("Skip AI and go to Submit") { store.tab = .submit }.buttonStyle(.bordered)
                     }
                     .padding(12).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
@@ -91,8 +93,8 @@ struct ReviewView: View {
                 }
             }
             .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
-            .motion(.easeOut(duration: 0.18), value: severity)
-            .motion(.easeOut(duration: 0.18), value: byFile)
+            .motion(Motion.quick, value: severity)
+            .motion(Motion.quick, value: byFile)
         }
         .onChange(of: store.focusComment) { _, c in if let c { animate { proxy.scrollTo(c, anchor: .center) } } }
         .onAppear { if let c = store.focusComment { Task { try? await Task.sleep(for: .milliseconds(150)); animate { proxy.scrollTo(c, anchor: .center) } } } }
@@ -126,10 +128,10 @@ private struct SubmitBar: View {
                 Spacer()
                 if pending > 0 {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
-                        .buttonStyle(SecondaryButton())
+                        .buttonStyle(.bordered).tint(Theme.accent)
                 }
                 Button { store.tab = .submit } label: { Label("Continue to Submit", systemImage: "arrow.right") }
-                    .buttonStyle(PrimaryButton()).help("Step 2: choose the verdict and post the review")
+                    .buttonStyle(.borderedProminent).help("Step 2: choose the verdict and post the review")
             }
             .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.surface)
         }
@@ -198,18 +200,18 @@ struct CommentCard: View {
                 if !posted { HStack {
                     Button { Task { await store.setStatus(comment, "accepted") } } label: {
                         Label(accepted ? "Accepted" : "Accept", systemImage: accepted ? "checkmark.circle.fill" : "checkmark.circle")
-                    }.buttonStyle(accepted ? AnyButtonStyle(PrimaryButton()) : AnyButtonStyle(SecondaryButton()))
+                    }.prominent(accepted)
                     Button { Task { await store.setStatus(comment, "dropped") } } label: {
                         Label(dropped ? "Dropped" : "Drop", systemImage: "xmark.circle")
-                    }.buttonStyle(SecondaryButton())
-                    Button(action: onEdit) { Label("Edit", systemImage: "pencil") }.buttonStyle(SecondaryButton())
+                    }.buttonStyle(.bordered)
+                    Button(action: onEdit) { Label("Edit", systemImage: "pencil") }.buttonStyle(.bordered)
                     if comment.manual != true {
-                        Button(action: onAsk) { Label("Ask AI", systemImage: "sparkles") }.buttonStyle(SecondaryButton())
+                        Button(action: onAsk) { Label("Ask AI", systemImage: "sparkles") }.buttonStyle(.bordered)
                     }
                     Spacer()
                     if comment.manual == true {
                         Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
-                            .buttonStyle(SecondaryButton())
+                            .buttonStyle(.bordered)
                     }
                 } }
             }
@@ -223,18 +225,12 @@ struct CommentCard: View {
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.surface, in: Capsule()).padding(8)
             }
         }
-        .motion(.easeOut(duration: 0.18), value: comment.status)
+        .motion(Motion.quick, value: comment.status)
         .accessibilityElement(children: .contain)
         .confirmationDialog("Delete this comment?", isPresented: $confirmDelete) {
             Button("Delete comment", role: .destructive) { Task { await store.deleteComment(comment) } }
         } message: { Text("It will not be posted. This can't be undone.") }
     }
-}
-
-struct AnyButtonStyle: ButtonStyle {
-    private let make: (Configuration) -> AnyView
-    init<S: ButtonStyle>(_ s: S) { make = { AnyView(s.makeBody(configuration: $0)) } }
-    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }
 
 struct ThreadCard: View {
@@ -266,17 +262,15 @@ struct EditSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit comment").font(.title3.weight(.semibold))
             Text("Comment").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $body_).font(.body).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 140)
+            TextEditor(text: $body_).font(.body) .editorField().frame(minHeight: 140)
             Text("Suggested code (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $suggestion).font(Theme.mono).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 80)
+            TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 80)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
                 Button("Save") {
                     Task { await store.edit(comment, body: body_, suggestion: suggestion); dismiss() }
-                }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction).disabled(body_.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(body_.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(20).frame(width: 560).background(Theme.surface)
@@ -297,7 +291,7 @@ struct AskSheet: View {
             HStack {
                 Text("Ask about: \(comment.title)").font(.title3.weight(.semibold))
                 Spacer()
-                Button("Close") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
+                Button("Close") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -340,7 +334,7 @@ struct QuestionField: View {
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                 .onSubmit(send)
             Button(action: send) { Image(systemName: "arrow.up") }
-                .buttonStyle(PrimaryButton()).disabled(busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
+                .buttonStyle(.borderedProminent).disabled(busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Send question")
         }
     }
@@ -408,11 +402,10 @@ struct NewCommentSheet: View {
                     if polishing { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Rewriting…") } }
                     else { Label("Rewrite with AI", systemImage: "sparkles") }
                 }
-                .buttonStyle(SecondaryButton()).disabled(!hasText || !(line ?? 0 > 0) || path.isEmpty || polishing)
+                .buttonStyle(.bordered).disabled(!hasText || !(line ?? 0 > 0) || path.isEmpty || polishing)
                 .help("Rewrites your comment following your review rules and style, and may suggest a code change")
             }
-            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 120)
+            TextEditor(text: $text).font(.body) .editorField().frame(minHeight: 120)
                 .accessibilityLabel("Comment")
             if let note { Label(note, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.info) }
             if side == "LEFT" {
@@ -420,8 +413,7 @@ struct NewCommentSheet: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             } else {
                 Text("Suggested code (optional): replaces the selected line\(endLine == nil ? "" : "s")").font(.subheadline).foregroundStyle(Theme.muted)
-                TextEditor(text: $suggestion).font(Theme.mono).scrollContentBackground(.hidden).padding(8)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 70)
+                TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 70)
                     .accessibilityLabel("Suggested code")
             }
             Toggle("Blocker (must be fixed before merging)", isOn: $blocker)
@@ -429,7 +421,7 @@ struct NewCommentSheet: View {
             HStack {
                 Text("Comments you add are accepted by default.").font(.caption).foregroundStyle(Theme.muted)
                 Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
                 Button("Add comment") {
                     saving = true
                     Task {
@@ -439,7 +431,7 @@ struct NewCommentSheet: View {
                         if error == nil { dismiss() }
                     }
                 }
-                .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction).disabled(!valid || saving || polishing)
+                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || saving || polishing)
             }
         }
         .padding(20).frame(width: 620).background(Theme.surface)

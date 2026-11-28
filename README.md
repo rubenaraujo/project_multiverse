@@ -2,13 +2,37 @@
 
 Local app that wraps the code-review skill: live pending PRs, AI-drafted comments, follow-up questions, diff view, review submission, and editing of the review rules. Backend in Node/TypeScript using the GitHub Copilot SDK; native macOS SwiftUI app on top (`mac/`).
 
-## Run
+## Install (macOS app)
+
+Requires macOS 14+ on Apple Silicon (the Liquid Glass look needs macOS 26; older versions fall back to standard materials).
+
+1. Install the prerequisites: `brew install node gh jq`, then `gh auth login` (add `read:org` for team requests) and sign in to GitHub Copilot.
+2. Download `Multiverse-<version>.dmg` from the Releases page, open it and drag **Multiverse** to **Applications**.
+3. The app is ad-hoc signed, not notarized. On first launch right-click → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Multiverse.app`.
+
+The DMG is self-contained: the backend, the review skill and its dependencies are inside the app. Your rules edits, drafts and settings live in `~/.multiverse` (the rules are seeded from the bundled skill on first run and kept across updates). Backend logs go to `~/.multiverse/logs/backend.log` (rotated at 1 MB): Help → Show Logs (⇧⌘L) opens them in Console, Reveal Logs in Finder shows the file. To update, replace the app; to uninstall, delete it and optionally `~/.multiverse`.
+
+## Run from source
 
 ```bash
 npm install
-npm start            # http://127.0.0.1:4317
+npm start            # backend only, http://127.0.0.1:4317
+cd mac && ./make-app.sh && open Multiverse.app   # dev app; finds the backend by walking up, or via PR_REVIEW_HOME
 npm test && npm run typecheck
 ```
+
+## Releases and versioning
+
+`VERSION` is the single source of truth (semver). `make-app.sh` writes it to `CFBundleShortVersionString` and the commit count to `CFBundleVersion`; keep `package.json` `version` equal to it. See `CHANGELOG.md`.
+
+```bash
+# 1. bump VERSION and package.json, add a CHANGELOG entry, commit
+npm run package          # typecheck, tests, self-contained app, dist/Multiverse-<version>.dmg + .sha256
+./scripts/release.sh --tag   # same, plus the git tag v<version> (clean tree required)
+git push --follow-tags
+```
+
+Pushing a `v*` tag makes the GitHub Actions workflow build the DMG and attach it to a GitHub Release. Rollback: install a previous DMG, or `git checkout v<old>` and rebuild.
 
 Needs Node 20+, `gh` logged in to your GitHub host (with `read:org` for team requests), `jq`, and a Copilot login. The SDK uses its own bundled runtime.
 
@@ -19,7 +43,7 @@ Needs Node 20+, `gh` logged in to your GitHub host (with `read:org` for team req
 | `REVIEW_MODEL` | `auto` | Copilot model |
 | `PORT`, `POLL_MS` | `4317`, `120000` | Server port, pending-PR refresh interval |
 | `PR_REVIEW_DATA` | `~/.multiverse` | Drafts and session workdirs |
-| `SKILL_DIR` | `./skill` | Where the rules markdown lives |
+| `SKILL_DIR` | `./skill` (packaged app: `~/.multiverse/skill`) | Where the rules markdown lives |
 | `PR_REVIEW_USE_ENV_CLI` | unset | Set to `1` to honour `COPILOT_CLI_PATH`; by default it is ignored because an old CLI breaks the SDK handshake |
 
 ## How it works
@@ -47,30 +71,27 @@ Nothing touches GitHub or your data: backend tests run against a temporary data 
 
 ## Not done yet
 
-Native packaging. Sorting by diff size (size isn't in the list data). Real posting is untested (only dry run was exercised) and should first be tried on a throwaway PR.
+Notarization (needs an Apple Developer ID), universal (Intel) builds, auto-update. Sorting by diff size (size isn't in the list data). Real posting is untested (only dry run was exercised) and should first be tried on a throwaway PR.
 
 ## Native macOS app (SwiftUI, dark)
 
 `mac/` is a SwiftUI app (no Xcode needed, only Command Line Tools). It starts the Node backend itself and stops it on quit.
 
-```bash
-cd mac && ./make-app.sh && open Multiverse.app
-```
-
 - Sidebar with live pending PRs grouped by repository (multi-select, per-PR status: reviewing / queued / review ready / outdated).
 - Review one, the selected, those without a review, or all (up to "Parallel reviews" at a time, set in Settings). You can keep working on another PR meanwhile.
 - Write your own comments: "Add comment" in the Review tab, or hover a diff line and click +. They can cover a block of lines (drag over the line numbers in the diff, or fill "To line"). "Rewrite with AI" rewrites your text following your rules and style and may suggest code. They are accepted by default, validated against the diff, and kept when the AI review is re-run.
-- Review / Diff / Ask AI / Submit tabs. Discard an AI review; "Accept all" comments; existing GitHub threads show in the diff.
+- Review / Diff / Ask AI / Submit as flat underlined tabs under the PR header, with count badges. Discard an AI review; "Accept all" comments; existing GitHub threads show in the diff.
 - Sidebar: "Needs me" vs "All involved" scopes, search, filters (hide drafts, unreviewed, author) and sort (repo / latest commit / title).
 - Diff: files grouped by folder, per-file "Viewed" (persisted per head commit) with progress, syntax highlighting, Find in file, Expand all context.
+- Proposed comments in the Diff can be accepted or dropped in place (with Undo). The toolbar Refresh shows progress while checking for new PRs.
 - Review tab: filter by severity/status, group by file.
-- Account: avatar and popover top-right; Settings → Account shows Copilot/gh login state and how to sign in.
+- Account: avatar and popover top-right; Settings (native Form) → Account shows Copilot/gh login state and how to sign in.
 - Notification when a background review finishes (if the app is inactive or the PR isn't selected).
 - "Later" menu (PR header and right-click in the sidebar): mark a PR as seen or snooze it (1 hour, tomorrow, a week). It returns to Needs attention when it changes (new commits or a new author reply) or the snooze ends. Seen/snoozed state survives restarts.
 - Menu bar item with the number of PRs needing attention and the first ten (Settings → turn it off).
 - Split diff: drag over a half's line numbers to comment a block, like in unified mode.
 - Shortcuts: ⌘R refresh, ⌘↩ run review, ⌘1–4 tab, ⌘, Settings, ⌘K quick open, ⌘[ / ⌘] prev/next PR, ⌘⇧A accept all, ⌘F find in file, ⌥↑/⌥↓ prev/next file, j/k move, v toggle viewed.
-- Keep `Multiverse.app` inside this project (it locates the backend by walking up), or set `PR_REVIEW_HOME`.
+- A dev build must stay inside this project (it locates the backend by walking up) or use `PR_REVIEW_HOME`; the release build embeds the backend.
 - Posting is on by default; set `ALLOW_POSTING=0` (or turn it off in Settings → Posting) for a dry run.
 
 ### Settings (⌘,)
@@ -100,3 +121,7 @@ Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh inter
 - The sidebar remembers filters, sort, tab and selection; groups by Priority ("Ready to approve" for green, mergeable PRs you have not approved, then "Requested of you", "Author replied", …); has compact rows and an "Updated … ago" footer. Errors offer "Try again".
 - Diff: changed words are highlighted inside modified lines, the file filter also searches code, `u` jumps to the next unviewed file and "Hide viewed" tidies the list. Drag-to-comment works in unified layout only.
 - Settings have a search box; a welcome sheet appears on first launch; animations respect macOS Reduce Motion.
+
+## License
+
+Proprietary, all rights reserved (see `LICENSE`). Private repository.

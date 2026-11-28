@@ -13,22 +13,22 @@ struct Header: View {
         let rerunLabel = store.draft == nil ? "Run review" : "Re-run review"
         if phase == .running {
             Button {} label: { HStack { ProgressView().controlSize(.small); Text("Reviewing…") } }
-                .buttonStyle(SecondaryButton()).disabled(true)
+                .buttonStyle(.bordered).disabled(true)
         } else if approveIsPrimary {
             Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(SecondaryButton()).disabled(store.detail == nil).help("⌘↩")
+                .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
-                .buttonStyle(PrimaryButton()).disabled(store.detail == nil).help("The review found nothing to fix")
+                .buttonStyle(.borderedProminent).disabled(store.detail == nil).help("The review found nothing to fix")
         } else if accepted && store.tab != .submit {
             Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(SecondaryButton()).disabled(store.detail == nil).help("⌘↩")
+                .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
             Button { store.tab = .submit } label: { Label("Continue to Submit", systemImage: "arrow.right") }
-                .buttonStyle(PrimaryButton()).help("Choose the verdict and post (4)")
+                .buttonStyle(.borderedProminent).help("Choose the verdict and post (4)")
         } else {
             Button { store.startNow(pr) } label: {
                 phase == .queued ? Label("Queued · start now", systemImage: "clock") : Label(rerunLabel, systemImage: "sparkles")
             }
-            .buttonStyle(store.draft == nil || phase == .queued ? AnyButtonStyle(PrimaryButton()) : AnyButtonStyle(SecondaryButton()))
+            .prominent(store.draft == nil || phase == .queued).tint(Color(nsColor: .systemBlue))
             .disabled(store.detail == nil).help("⌘↩")
         }
     }
@@ -49,7 +49,7 @@ struct Header: View {
                     .disabled(store.state(pr.id).phase == .running)
             }
         } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
-        .menuStyle(.button).buttonStyle(SecondaryButton()).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.bordered).menuIndicator(.hidden).fixedSize()
         .help("More: open on GitHub, mark as seen or snooze, discard the AI review")
         .accessibilityLabel("More actions")
     }
@@ -110,7 +110,7 @@ struct Header: View {
             Color.clear.frame(height: 0).trackWidth($width)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    let title = (Text(pr.title).font(.title2.weight(.semibold)) + Text(" #\(pr.number)").font(.title2).foregroundStyle(Theme.muted))
+                    let title = (Text(pr.title).font(.title2.weight(.semibold)) + Text(" #\(String(pr.number))").font(.title2).foregroundStyle(Theme.muted))
                     if let url = URL(string: pr.url) {
                         Link(destination: url) { title.multilineTextAlignment(.leading) }
                             .buttonStyle(.plain).help("Open on GitHub")
@@ -123,7 +123,7 @@ struct Header: View {
                         moreMenu
                         if !approveIsPrimary {
                             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
-                                .buttonStyle(SecondaryButton()).disabled(store.detail == nil)
+                                .buttonStyle(.bordered).tint(Theme.accent).disabled(store.detail == nil)
                                 .help("Approve this PR without an AI review")
                         }
                         primaryAction(pr)
@@ -135,7 +135,7 @@ struct Header: View {
         }
         .padding(.horizontal, 20).padding(.top, 8)
         .sheet(isPresented: approving) { ApproveSheet(pr: pr) }
-        .confirmationDialog("Discard the AI review of #\(pr.number)?", isPresented: $confirmDiscard) {
+        .confirmationDialog("Discard the AI review of #\(String(pr.number))?", isPresented: $confirmDiscard) {
             Button("Discard AI review", role: .destructive) { Task { await store.discardReview() } }
         } message: { Text("AI comments, summary and chat are deleted. Comments you wrote yourself are kept.") }
     }
@@ -153,22 +153,21 @@ struct ApproveSheet: View {
     var body: some View {
         let live = store.config?.allowPosting == true
         VStack(alignment: .leading, spacing: 14) {
-            Text("Approve #\(pr.number)").font(.title3.weight(.semibold))
+            Text("Approve #\(String(pr.number))").font(.title3.weight(.semibold))
             Text(pr.title).foregroundStyle(Theme.muted).lineLimit(2)
             if !live { Badge(text: "Dry run (posting disabled)", color: Theme.warning, icon: "lock.fill") }
             Text("Message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $message).scrollContentBackground(.hidden).padding(8)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(height: 90)
+            TextEditor(text: $message) .editorField().frame(height: 90)
                     .disabled(sending).opacity(sending ? 0.5 : 1)
             if let note { Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(Theme.warning) }
             if sending { SendingStrip(text: "Approving") }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction).disabled(sending)
+                Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction).disabled(sending)
                 Button { Task { await send(live) } } label: {
                     Label(sending ? "Approving…" : live ? "Approve" : "Approve (dry run)", systemImage: sending ? "hourglass" : "checkmark.circle.fill")
                 }
-                .buttonStyle(PrimaryButton()).disabled(sending).keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent).disabled(sending).keyboardShortcut(.defaultAction)
             }
         }
         .padding(20).frame(width: 460).background(Theme.background)

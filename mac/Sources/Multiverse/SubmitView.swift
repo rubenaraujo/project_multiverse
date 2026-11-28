@@ -48,12 +48,11 @@ struct SubmitView: View {
                             }
                         }
                     }
-                    Segmented(selection: $event, options: [SegOption(value: "COMMENT", title: "Comment", icon: "text.bubble"), SegOption(value: "APPROVE", title: "Approve", icon: "checkmark.circle"),
-                                                           SegOption(value: "REQUEST_CHANGES", title: "Request changes", icon: "exclamationmark.circle")], label: "Verdict")
+                    Picker("Verdict", selection: $event) {
+                        Text("Comment").tag("COMMENT"); Text("Approve").tag("APPROVE"); Text("Request changes").tag("REQUEST_CHANGES")
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
                     Text("Review message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-                    TextEditor(text: $message).scrollContentBackground(.hidden).padding(8)
-                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8)).frame(minHeight: 90)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
+                    TextEditor(text: $message) .editorField().frame(minHeight: 90)
                         .overlay(alignment: .topLeading) {
                             if message.isEmpty { Text(event == "REQUEST_CHANGES" ? "Say what needs to change before this can merge…" : "Add a note for the author…").foregroundStyle(Theme.muted).padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false) }
                         }
@@ -71,12 +70,12 @@ struct SubmitView: View {
                             if sending { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Working…") } }
                             else { Label("Preview payload", systemImage: "eye") }
                         }
-                            .buttonStyle(SecondaryButton()).disabled(sending)
+                            .buttonStyle(.bordered).disabled(sending)
                         Button { confirm = true } label: {
                             if sending { HStack(spacing: 6) { ProgressView().controlSize(.small); Text(store.pendingSend != nil ? "Sending…" : live ? "Posting…" : "Working…") } }
                             else { Label(live ? "Submit review" : "Submit (dry run)", systemImage: "paperplane.fill") }
                         }
-                        .buttonStyle(PrimaryButton(destructive: live && event == "REQUEST_CHANGES")).disabled(sending || detail.stale && live || nothingToPost(accepted.count))
+                        .buttonStyle(.borderedProminent).tint(live && event == "REQUEST_CHANGES" ? Theme.danger : nil).disabled(sending || detail.stale && live || nothingToPost(accepted.count))
                         .help(nothingToPost(accepted.count) ? "Add a message or accept a comment first, or choose Approve or Request changes" : "")
                     }
                     if sending { SendingStrip(text: "Sending review") }

@@ -12,7 +12,7 @@ struct SendingStrip: View {
                     Text("\(text) in \(max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0))s…").font(.callout.weight(.semibold))
                 }
                 Spacer()
-                Button("Undo") { store.undoSend() }.buttonStyle(SecondaryButton())
+                Button("Undo") { store.undoSend() }.buttonStyle(.bordered)
             } else {
                 Text("Sending to GitHub…").font(.callout.weight(.semibold))
                 Spacer()
@@ -26,13 +26,13 @@ struct SendingStrip: View {
 
 /// Shown only while posting is off, so a dry run is never mistaken for a real submit.
 struct DryRunBanner: View {
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "lock.fill").accessibilityHidden(true)
             Text("Dry run mode: nothing you submit is sent to GitHub.").font(.caption.weight(.medium))
             Spacer()
-            Button("Enable posting") { openWindow(id: "settings") }.buttonStyle(.plain).font(.caption.weight(.semibold)).underline()
+            Button("Enable posting") { openSettings() }.buttonStyle(.plain).font(.caption.weight(.semibold)).underline()
         }
         .foregroundStyle(Theme.warning).padding(.horizontal, 20).padding(.vertical, 5)
         .frame(maxWidth: .infinity).background(Theme.warning.opacity(0.12))
@@ -66,7 +66,7 @@ struct ReviewProgress: View {
                     }
                     Spacer()
                     Button { store.cancelReview(pr) } label: { Label(st.cancelled ? "Cancelling…" : "Cancel", systemImage: "xmark.circle") }
-                        .buttonStyle(SecondaryButton()).disabled(st.cancelled)
+                        .buttonStyle(.bordered).disabled(st.cancelled)
                 }
             }
             .padding(.top, 4)

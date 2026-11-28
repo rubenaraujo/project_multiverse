@@ -47,39 +47,23 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                    TextField("Search settings", text: $query).textFieldStyle(.plain)
-                        .onSubmit { if let f = panes.first { pane = f } }
-                        .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6)).padding(.bottom, 6)
-                if panes.isEmpty { Text("No settings match").font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 6) }
-                ForEach(panes) { p in
-                    Button { pane = p } label: {
-                        Label { Text(p.rawValue) } icon: { Image(systemName: p.icon).frame(width: 18) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(pane == p ? Theme.raised : .clear, in: RoundedRectangle(cornerRadius: 7))
-                            .foregroundStyle(pane == p ? Theme.text : Theme.muted)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(pane == p ? .isSelected : [])
-                }
-                Spacer()
-                SaveStatus()
+        NavigationSplitView {
+            List(panes, selection: $pane) { p in
+                Label(p.rawValue, systemImage: p.icon).tag(p)
             }
-            .padding(12).frame(width: 190).background(Theme.surface)
-            Divider().overlay(Theme.border)
+            .listStyle(.sidebar)
+            .overlay { if panes.isEmpty { ContentUnavailableView.search(text: query) } }
+            .safeAreaInset(edge: .bottom) { SaveStatus().padding(Space.m).frame(maxWidth: .infinity, alignment: .leading) }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 230, max: 280)
+            .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
+            .onSubmit(of: .search) { if let f = panes.first { pane = f } }
+            .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }
+        } detail: {
             Group {
                 if !model.loaded {
                     if case .failed(let e) = model.status { VStack(spacing: 12) {
                             StateView(icon: "exclamationmark.triangle", title: "Could not load settings", message: e)
-                            Button("Retry") { model.status = .idle; Task { await model.load() } }.buttonStyle(SecondaryButton())
+                            Button("Retry") { model.status = .idle; Task { await model.load() } }.buttonStyle(.bordered)
                         } }
                     else { VStack(spacing: 10) { ProgressView(); Text("Loading settings…").foregroundStyle(Theme.muted) } }
                 } else {
@@ -98,7 +82,8 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 820, minHeight: 560).background(Theme.background)
+        .navigationTitle(pane.rawValue)
+        .frame(minWidth: 900, idealWidth: 1020, minHeight: 600, idealHeight: 720)
         .task {
             // The window can be restored before the backend is up, so keep trying for a while.
             for _ in 0..<40 where !model.loaded {
@@ -166,7 +151,7 @@ struct Group2<Content: View>: View {
 
 struct FieldBox: ViewModifier {
     func body(content: Content) -> some View {
-        content.textFieldStyle(.plain).padding(8).background(Theme.raised, in: RoundedRectangle(cornerRadius: 7))
+        content.textFieldStyle(.roundedBorder)
     }
 }
 extension View { func fieldBox() -> some View { modifier(FieldBox()) } }
@@ -187,7 +172,7 @@ struct StringListEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 TextField(placeholder, text: $input).fieldBox().onSubmit(add).accessibilityLabel(label)
-                Button("Add", action: add).buttonStyle(PrimaryButton()).disabled(!valid || items.contains(clean))
+                Button("Add", action: add).buttonStyle(.borderedProminent).disabled(!valid || items.contains(clean))
             }
             if !input.isEmpty && !valid { Text(formatHint).font(.caption).foregroundStyle(Theme.warning) }
             if items.isEmpty {
@@ -251,7 +236,7 @@ private struct PullRequestsPane: View {
                         .font(.caption).foregroundStyle(Theme.warning)
                     Button("Open Notification Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
-                    }.buttonStyle(SecondaryButton())
+                    }.buttonStyle(.bordered)
                 }
             }
             Group2(title: "Automatic search", help: "Look for PRs waiting for you automatically. When off, the app only searches when you press Refresh.") {
@@ -276,14 +261,20 @@ private struct StylePane: View {
         @Bindable var model = model
         Pane(title: "Review style", subtitle: "How strict the review is and how comments are written. Applies to the next review.") {
             Group2(title: "Strictness", help: strictnessHelp) {
-                Segmented(selection: $model.settings.strictness, options: [SegOption(value: "strict", title: "Strict"), SegOption(value: "balanced", title: "Balanced"), SegOption(value: "thorough", title: "Thorough")], label: "Strictness")
+                Picker("Strictness", selection: $model.settings.strictness) {
+                    Text("Strict").tag("strict"); Text("Balanced").tag("balanced"); Text("Thorough").tag("thorough")
+                }.pickerStyle(.segmented).labelsHidden()
                 Stepper(value: $model.settings.maxComments, in: 0...50) {
                     Text(model.settings.maxComments == 0 ? "Maximum comments: no limit" : "Maximum comments: \(model.settings.maxComments)")
                 }
             }
             Group2(title: "Tone", help: "How comments sound to the author.") {
-                Segmented(selection: $model.settings.tone, options: [SegOption(value: "friendly", title: "Friendly"), SegOption(value: "neutral", title: "Neutral"), SegOption(value: "direct", title: "Direct")], label: "Tone")
-                Segmented(selection: $model.settings.length, options: [SegOption(value: "brief", title: "Brief"), SegOption(value: "detailed", title: "Detailed")], label: "Length")
+                Picker("Tone", selection: $model.settings.tone) {
+                    Text("Friendly").tag("friendly"); Text("Neutral").tag("neutral"); Text("Direct").tag("direct")
+                }.pickerStyle(.segmented).labelsHidden()
+                Picker("Length", selection: $model.settings.length) {
+                    Text("Brief").tag("brief"); Text("Detailed").tag("detailed")
+                }.pickerStyle(.segmented)
             }
             Group2(title: "Language", help: "The language of comments posted to the PR.") {
                 HStack {
@@ -305,7 +296,7 @@ private struct StylePane: View {
                 }
                 HStack {
                     TextField("Add an instruction", text: $newInstruction).fieldBox().onSubmit(addInstruction)
-                    Button("Add", action: addInstruction).buttonStyle(PrimaryButton())
+                    Button("Add", action: addInstruction).buttonStyle(.borderedProminent)
                         .disabled(newInstruction.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -380,7 +371,9 @@ private struct PostingPane: View {
                 }
             }
             Group2(title: "Undo before sending", help: "A review (not an approval) waits this long before posting, so you can still undo it (⌘Z).") {
-                Segmented(selection: $undoSeconds, options: [SegOption(value: 0, title: "Off"), SegOption(value: 3, title: "3 seconds"), SegOption(value: 5, title: "5 seconds"), SegOption(value: 10, title: "10 seconds")], label: "Undo delay")
+                Picker("Delay", selection: $undoSeconds) {
+                    Text("Off").tag(0); Text("3 seconds").tag(3); Text("5 seconds").tag(5); Text("10 seconds").tag(10)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
             }
         }
     }
@@ -411,14 +404,14 @@ private struct AccountPane: View {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString("copilot login --host \(store.auth?.host ?? "github.com")", forType: .string)
                                 copied = true
-                            }.buttonStyle(SecondaryButton())
+                            }.buttonStyle(.bordered)
                             Button("Open Terminal") {
                                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), configuration: .init())
-                            }.buttonStyle(SecondaryButton())
+                            }.buttonStyle(.bordered)
                         }
                     }.padding(.top, 4)
                 }
-                Button("Check again") { Task { await store.loadAuth() } }.buttonStyle(SecondaryButton()).disabled(store.authLoading)
+                Button("Check again") { Task { await store.loadAuth() } }.buttonStyle(.bordered).disabled(store.authLoading)
             }
             Group2(title: "GitHub CLI", help: "Used to list and read your pull requests.") {
                 if let g = store.auth?.github {
@@ -447,10 +440,10 @@ private struct TransferPane: View {
     var body: some View {
         Pane(title: "Import / Export", subtitle: "Move your review rules and settings to another machine or share them with your team, as an XML file.") {
             Group2(title: "Export", help: "Saves your review rules, review style, ignored repositories and authors, refresh interval and AI model. Posting permission is never included.") {
-                Button { Task { await export() } } label: { Label("Export to XML…", systemImage: "square.and.arrow.up") }.buttonStyle(SecondaryButton())
+                Button { Task { await export() } } label: { Label("Export to XML…", systemImage: "square.and.arrow.up") }.buttonStyle(.bordered)
             }
             Group2(title: "Import", help: "Replaces your current rules and settings with the file's contents. Posting stays as it is now.") {
-                Button { chooseFile() } label: { Label("Import from XML…", systemImage: "square.and.arrow.down") }.buttonStyle(SecondaryButton())
+                Button { chooseFile() } label: { Label("Import from XML…", systemImage: "square.and.arrow.down") }.buttonStyle(.bordered)
             }
             if let m = message {
                 Label(m.text, systemImage: m.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")

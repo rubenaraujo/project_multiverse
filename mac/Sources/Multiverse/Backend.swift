@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Starts the Node backend if it is not already running, and stops it on quit.
@@ -25,6 +26,36 @@ final class Backend {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// Same data dir the backend uses, so the logs sit next to drafts and settings.
+    static var logFile: URL {
+        let base = ProcessInfo.processInfo.environment["PR_REVIEW_DATA"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".multiverse")
+        return base.appendingPathComponent("logs/backend.log")
+    }
+
+    static func openLogs() {
+        guard FileManager.default.fileExists(atPath: logFile.path) else { return }
+        let console = URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")
+        NSWorkspace.shared.open([logFile], withApplicationAt: console, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private func openLogFile() -> FileHandle? {
+        let fm = FileManager.default
+        let url = Backend.logFile
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Keep one previous run so a crash is still readable after a restart.
+        if let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int), size > 1_000_000 {
+            try? fm.removeItem(at: url.appendingPathExtension("1"))
+            try? fm.moveItem(at: url, to: url.appendingPathExtension("1"))
+        }
+        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
+        guard let h = try? FileHandle(forWritingTo: url) else { return nil }
+        _ = try? h.seekToEnd()
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        try? h.write(contentsOf: Data("\n--- Multiverse backend started \(stamp) ---\n".utf8))
+        return h
+    }
+
     func start() throws {
         guard let dir = Backend.projectDir() else { throw APIError(message: "Backend not found. Set PR_REVIEW_HOME.") }
         guard let node = Backend.findNode() else { throw APIError(message: "Node.js not found (install it with Homebrew).") }
@@ -39,8 +70,11 @@ final class Backend {
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
+        let file = openLogFile()
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let s = String(decoding: h.availableData, as: UTF8.self)
+            let data = h.availableData
+            if !data.isEmpty { try? file?.write(contentsOf: data) }
+            let s = String(decoding: data, as: UTF8.self)
             if !s.isEmpty { self?.log = String(((self?.log ?? "") + s).suffix(4000)) }
         }
         try p.run()

@@ -30,21 +30,7 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var store = store
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                BrandImage(name: "github-mark").frame(height: 16).foregroundStyle(Theme.muted)
-                Text("Pull requests").font(.headline)
-                Spacer()
-                reviewMenu
-                Button { Task { await store.refresh() } } label: {
-                    if store.refreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
-                }
-                .buttonStyle(.borderless).help("Refresh (⌘R)").accessibilityLabel("Refresh pull requests")
-                .disabled(store.refreshing)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-
             GitHubTabsScope(showAll: $store.showAll, attention: store.prs.count, all: store.allPrs.count)
-            searchBar
 
             if store.runningCount > 0 || !store.queue.isEmpty {
                 HStack(spacing: 8) {
@@ -71,9 +57,9 @@ struct SidebarView: View {
                     Section(isExpanded: Binding(get: { !collapsed.contains(group.id) },
                                                 set: { if $0 { collapsed.remove(group.id) } else { collapsed.insert(group.id) } })) {
                         ForEach(group.prs) { pr in
-                            PRRow(pr: pr, compact: compact).environment(\.rowSelected, store.selection.contains(pr.id)).tag(pr.id)
-                                .listRowBackground(store.selection.contains(pr.id) ? Theme.selection : Color.clear)
-                                .listRowSeparatorTint(Theme.border)
+                            PRRow(pr: pr, compact: compact).tag(pr.id)
+                                .listRowBackground(store.selection.contains(pr.id)
+                                    ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
                         }
                     } header: {
                         if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
@@ -86,8 +72,8 @@ struct SidebarView: View {
                     }
                 }
             }
-            .listStyle(.sidebar).scrollContentBackground(.hidden)
-            .tint(Theme.selection) // selection highlight; the system blue made the coloured text unreadable
+            .listStyle(.sidebar)
+            .background(NoSelectionHighlight(token: store.selection.count))
             .onKeyPress("j") { store.moveSelection(1); return .handled }
             .onKeyPress("k") { store.moveSelection(-1); return .handled }
             .contextMenu(forSelectionType: String.self) { ids in
@@ -109,55 +95,52 @@ struct SidebarView: View {
                     VStack(spacing: 8) {
                         if store.filtersActive {
                             Text("No PRs match your filters").foregroundStyle(Theme.muted)
-                            Button("Clear filters") { store.clearFilters() }.buttonStyle(SecondaryButton())
+                            Button("Clear filters") { store.clearFilters() }.buttonStyle(.bordered)
                         } else {
                             Image(systemName: showAll ? "tray" : "checkmark.seal").font(.largeTitle).foregroundStyle(showAll ? Theme.muted : Theme.accent)
                             Text(showAll ? "No open PRs involve you" : "All caught up").font(.headline)
                             if !showAll { Text("Nothing is waiting for you.").font(.callout).foregroundStyle(Theme.muted) }
                             HStack {
-                                Button("Refresh") { Task { await store.refresh() } }.buttonStyle(SecondaryButton())
-                                if !showAll, !store.others.isEmpty { Button("See all involved") { store.showAll = true }.buttonStyle(SecondaryButton()) }
+                                Button("Refresh") { Task { await store.refresh() } }.buttonStyle(.bordered)
+                                if !showAll, !store.others.isEmpty { Button("See all involved") { store.showAll = true }.buttonStyle(.bordered) }
                             }
                         }
                     }
                 }
             }
         }
-        .background(.regularMaterial)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .searchable(text: $store.filterText, placement: .sidebar, prompt: "Filter pull requests")
+        .toolbar {
+            if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
+            ToolbarItemGroup(placement: .primaryAction) {
+                reviewMenu
+                filterMenu
+            }.flat()
+        }
     }
 
     private var footer: some View {
         HStack {
-            if let t = store.lastUpdated {
+            if store.refreshing {
+                HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Checking for new pull requests…") }
+                    .transition(.opacity)
+            } else if let t = store.lastUpdated {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text("Updated \(t.formatted(.relative(presentation: .named)))")
                 }
             }
             Spacer()
-            Text("Press ? for shortcuts")
+            if !store.refreshing { Text("Press ? for shortcuts") }
         }
+        .animation(Motion.quick, value: store.refreshing)
         .font(.caption).foregroundStyle(Theme.muted)
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .background(Theme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
+        .background(.bar)
     }
 
-    @ViewBuilder private var searchBar: some View {
+    @ViewBuilder private var filterMenu: some View {
         @Bindable var store = store
-        HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                TextField("Filter pull requests", text: $store.filterText).textFieldStyle(.plain).focused($searchFocused)
-                    .accessibilityLabel("Filter pull requests")
-                if !store.filterText.isEmpty {
-                    Button { store.filterText = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(Theme.muted).accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(searchFocused ? Theme.info : Theme.border, lineWidth: 1))
             Menu {
                 Picker("Sort by", selection: $store.sort) { ForEach(PrSort.allCases) { Text($0.rawValue).tag($0) } }
                 Divider()
@@ -174,12 +157,9 @@ struct SidebarView: View {
             } label: {
                 let on = store.filtersActive || store.sort != .repo
                 Label("View", systemImage: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                    .font(.callout).foregroundStyle(on ? Theme.info : Theme.muted)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sort, filter and density")
+            .menuIndicator(.hidden).help("Sort, filter and density")
             .accessibilityLabel("Sort and filter")
-        }
-        .padding(.horizontal, 14).padding(.bottom, 8)
     }
 
     private var reviewMenu: some View {
@@ -194,7 +174,7 @@ struct SidebarView: View {
         } label: {
             Label("Review", systemImage: "sparkles")
         }
-        .menuStyle(.borderlessButton).fixedSize().help("Review several PRs")
+        .menuIndicator(.hidden).help("Review several PRs")
         .accessibilityLabel("Review several pull requests")
     }
 }
@@ -223,7 +203,8 @@ private struct RepoHeader: View {
 
 struct PRRow: View {
     @Environment(Store.self) private var store
-    @Environment(\.rowSelected) private var selected
+    @Environment(\.backgroundProminence) private var prominence
+    private var selected: Bool { prominence == .increased }
     let pr: PendingPr
     var compact = false
 
@@ -252,7 +233,7 @@ struct PRRow: View {
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 Text(pr.title).font(.callout.weight(.medium)).lineLimit(compact ? 1 : 2).foregroundStyle(selected ? Color.white : Theme.text)
                 HStack(spacing: 6) {
-                    Text("#\(pr.number) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : "")).font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
+                    Text("#\(String(pr.number)) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : "")).font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
                     if compact {
                         Circle().fill(statusColor).frame(width: 7, height: 7)
                         ReviewBadge(pr: pr)
@@ -293,7 +274,7 @@ struct Avatar: View {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 Text(String(name.prefix(1)).uppercased()).font(.caption.weight(.bold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(color.gradient)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(color)
             }
         }
         .frame(width: 26, height: 26).clipShape(Circle())
@@ -307,7 +288,8 @@ struct Avatar: View {
 
 /// Size, CI and approvals at a glance, so PRs can be told apart without opening them.
 private struct PRMeta: View {
-    @Environment(\.rowSelected) private var selected
+    @Environment(\.backgroundProminence) private var prominence
+    private var selected: Bool { prominence == .increased }
     let pr: PendingPr
     private func tint(_ c: Color) -> Color { selected ? .white.opacity(0.9) : c }
     /// With a status label the line is full, so the file count is dropped instead of truncating everything.
@@ -373,28 +355,66 @@ private struct GitHubTabsScope: View {
     let all: Int
 
     var body: some View {
-        HStack(spacing: 0) {
-            seg("Needs attention", count: attention, active: !showAll, highlight: attention > 0) { showAll = false }
-            seg("All involved", count: all, active: showAll, highlight: false) { showAll = true }
+        Picker("Show", selection: $showAll) {
+            Text("Needs attention\u{2003}\u{2003}").tag(false)
+            Text("All involved\u{2003}\u{2003}").tag(true)
         }
-        .padding(2).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.border, lineWidth: 1))
-        .padding(.horizontal, 14).padding(.bottom, 8)
+        .pickerStyle(.segmented).labelsHidden().tint(.gray)
+        .accessibilityValue(showAll ? "\(all) pull requests" : "\(attention) need attention")
+        .overlay {
+            HStack(spacing: 0) {
+                CountBadge(n: attention)
+                CountBadge(n: all)
+            }
+            .padding(.horizontal, Space.xs).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .padding(.horizontal, Space.m).padding(.bottom, Space.s)
+    }
+}
+
+/// Small count pinned to the trailing edge of a segment, so it reads as a counter and not as part of the label.
+private struct CountBadge: View {
+    let n: Int
+    var body: some View {
+        Text("\(n)").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(.black.opacity(0.28), in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 4)
+    }
+}
+
+/// Turns off the table's solid selection highlight so rows can draw their own, softer one.
+/// SwiftUI can restore the style when focus or selection changes, so it is re-applied on those events.
+private struct NoSelectionHighlight: NSViewRepresentable {
+    let token: Int
+
+    final class Probe: NSView {
+        var observers: [NSObjectProtocol] = []
+        func apply() {
+            guard let root = window?.contentView else { return }
+            let mine = convert(bounds, to: nil)
+            func walk(_ n: NSView) {
+                if let t = n as? NSTableView, t.convert(t.bounds, to: nil).intersects(mine), t.selectionHighlightStyle != .none {
+                    t.selectionHighlightStyle = .none
+                }
+                n.subviews.forEach(walk)
+            }
+            walk(root)
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = [NSTableView.selectionDidChangeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                    DispatchQueue.main.async { self?.apply() }
+                }
+            }
+            DispatchQueue.main.async { self.apply() }
+        }
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     }
 
-    private func seg(_ title: String, count: Int, active: Bool, highlight: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Text(title).font(.caption.weight(active ? .semibold : .regular))
-                Text("\(count)").font(.caption.weight(.semibold)).padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(highlight ? Theme.accent.opacity(0.25) : Theme.border.opacity(0.6), in: Capsule())
-                    .foregroundStyle(highlight ? Theme.accent : Theme.muted)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 5)
-            .background(active ? Theme.surface : Color.clear, in: RoundedRectangle(cornerRadius: 5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(count)").accessibilityAddTraits(active ? .isSelected : [])
-    }
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ v: Probe, context: Context) { DispatchQueue.main.async { v.apply() } }
 }

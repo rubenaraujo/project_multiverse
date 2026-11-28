@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: brew install jq || true
+      - name: Check VERSION matches package.json
+        run: test "$(cat VERSION)" = "$(node -p "require('./package.json').version")"
+      - name: Package (typecheck, backend tests, app, DMG)
+        run: ./scripts/release.sh
+      - run: ./mac/test.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: dmg, path: "dist/*" }
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

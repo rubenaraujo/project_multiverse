@@ -77,7 +77,7 @@ struct SplitDiffRow: View {
 
     var body: some View {
         if let h = row.full {
-            Text(h.text).font(.system(size: 12, design: .monospaced)).foregroundStyle(h.kind == .hunk ? Theme.info : Theme.muted)
+            Text(h.text).font(Theme.mono).foregroundStyle(h.kind == .hunk ? Theme.info : Theme.muted)
                 .padding(.vertical, 2).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(h.kind == .hunk ? Theme.hunkBg : .clear)
         } else {
@@ -114,15 +114,15 @@ private struct SplitHalf: View {
                 .foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(Theme.muted)
-        .font(.system(size: 12, design: .monospaced))
+        .font(Theme.mono)
         .padding(.vertical, 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(highlighted ? Theme.selectedBg : bg)
         .overlay(alignment: .leading) {
             if hover && commentable, let line {
                 Button { onComment(line, side) } label: {
-                    Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Theme.link, in: RoundedRectangle(cornerRadius: 6))
+                    Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .frame(width: 20, height: 20).background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.s))
                 }
                 .buttonStyle(.plain).padding(.leading, 46).help("Add a comment on this line").accessibilityLabel("Add comment on this line")
             }

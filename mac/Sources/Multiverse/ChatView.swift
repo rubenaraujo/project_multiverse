@@ -16,7 +16,7 @@ struct ChatView: View {
                                         .foregroundStyle(Theme.muted)
                                     ForEach(["Summarize this PR in a few lines", "What are the riskiest changes?", "Is anything missing, such as tests or docs?"], id: \.self) { q in
                                         Button { Task { await store.ask(q) } } label: { Label(q, systemImage: "sparkles") }
-                                            .buttonStyle(SecondaryButton()).disabled(store.asking)
+                                            .buttonStyle(.bordered).disabled(store.asking)
                                     }
                                 }
                             }

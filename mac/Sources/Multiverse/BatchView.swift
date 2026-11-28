@@ -15,18 +15,18 @@ struct BatchView: View {
                     }
                     Spacer()
                     Button { store.enqueue(list) } label: { Label("Review \(list.count) PRs", systemImage: "sparkles") }
-                        .buttonStyle(PrimaryButton())
+                        .buttonStyle(.borderedProminent)
                 }
                 ForEach(list) { pr in
                     Card {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(pr.title).font(.callout.weight(.medium))
-                                Text("\(pr.repo) #\(pr.number) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
                             }
                             Spacer()
                             ReviewBadge(pr: pr)
-                            Button("Open") { store.selection = [pr.id] }.buttonStyle(SecondaryButton())
+                            Button("Open") { store.selection = [pr.id] }.buttonStyle(.bordered)
                         }
                     }
                 }

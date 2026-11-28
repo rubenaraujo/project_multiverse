@@ -3,7 +3,7 @@
 ## Verified (spike)
 - `@github/copilot-sdk` 1.0.34 works on this machine with the user's existing Copilot login; it ships its own runtime (`@github/copilot-sdk-darwin-arm64`). `COPILOT_CLI_PATH` in the environment must be unset, otherwise an old CLI causes a protocol version mismatch.
 - The SDK supports: per-session system message, custom tools (`defineTool`), tool allow/deny lists (`availableTools`/`excludedTools`), streaming events, resume by session id.
-- `gh` is authenticated on github.com and bmw.ghe.com. Node 24.
+- `gh` is authenticated on github.com and a GHE host. Node 24.
 
 ## Architecture
 Local Node/TypeScript service with a minimal web UI. The UI is deliberately thin so it can later be wrapped in a native macOS shell (WKWebView/Tauri) without touching the core.

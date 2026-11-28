@@ -34,6 +34,9 @@ struct MultiverseApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Keyboard Shortcuts") { store.showHelp = true }.keyboardShortcut("/", modifiers: .command)
+                Divider()
+                Button("Show Logs") { Backend.openLogs() }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("Reveal Logs in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Backend.logFile]) }
             }
             CommandGroup(after: .sidebar) {
                 ForEach(Array(DetailTab.allCases.enumerated()), id: \.element) { i, t in
@@ -46,12 +49,9 @@ struct MultiverseApp: App {
         } label: {
             Label(store.prs.isEmpty ? "Multiverse" : "\(store.prs.count)", systemImage: "arrow.triangle.pull")
         }
-        Window("Settings", id: "settings") {
+        Settings {
             SettingsView().environment(store).environment(settings).preferredColorScheme(.dark)
         }
-        .keyboardShortcut(",", modifiers: .command)
-        .defaultSize(width: 1100, height: 760)
-        .windowResizability(.contentMinSize)
     }
 }
 
@@ -62,7 +62,7 @@ struct MenuBarList: View {
         let top = store.prs.prefix(10)
         if top.isEmpty { Text(store.loadedPrs ? "Nothing is waiting for you" : "Loading…") }
         ForEach(Array(top)) { pr in
-            Button("\(pr.repo)#\(pr.number) · \(pr.title)") { open(pr) }
+            Button("\(pr.repo)#\(String(pr.number)) · \(pr.title)") { open(pr) }
         }
         if store.prs.count > top.count { Text("+ \(store.prs.count - top.count) more") }
         Divider()
@@ -77,7 +77,7 @@ struct MenuBarList: View {
 
     private func bringToFront() {
         NSApp.activate(ignoringOtherApps: true)
-        for w in NSApp.windows where w.canBecomeMain { w.deminiaturize(nil); w.makeKeyAndOrderFront(nil); break }
+        for w in NSApp.windows where w.canBecomeMain && w.identifier?.rawValue.lowercased().contains("settings") != true { w.deminiaturize(nil); w.makeKeyAndOrderFront(nil); break }
     }
 }
 
@@ -88,7 +88,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
                 guard let self, let store = self.store, let w = e.window ?? NSApp.keyWindow, w.sheetParent == nil, w.attachedSheet == nil,
-                      w.identifier?.rawValue.contains("settings") != true,
+                      w.identifier?.rawValue.lowercased().contains("settings") != true,
                       e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                       !(w.firstResponder is NSText), let k = e.characters, k.count == 1 else { return e }
                 return MainActor.assumeIsolated { store.handleKey(k) } ? nil : e
@@ -124,8 +124,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if let t = store.toast {
                 Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.danger, lineWidth: 1))
+                    .floatingPanel(tint: Theme.danger)
                     .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
             }
@@ -137,19 +136,16 @@ struct RootView: View {
                     HStack(spacing: 12) {
                         ProgressView().controlSize(.small)
                         Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…").font(.callout.weight(.medium))
-                        Button("Undo") { store.undoSend() }.buttonStyle(PrimaryButton()).keyboardShortcut("z", modifiers: .command)
+                        Button("Undo") { store.undoSend() }.buttonStyle(.borderedProminent).keyboardShortcut("z", modifiers: .command)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.warning, lineWidth: 1))
+                    .floatingPanel(tint: Theme.warning)
                 }
                 .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .motion(.easeOut(duration: 0.2), value: store.pendingSend)
-        .navigationTitle("")
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .motion(.easeOut(duration: 0.2), value: store.toast)
+        .motion(Motion.quick, value: store.pendingSend)
+        .motion(Motion.quick, value: store.toast)
         .sheet(isPresented: $store.showPalette) { QuickOpen() }
         .sheet(isPresented: $store.showHelp) { ShortcutsSheet() }
         .sheet(isPresented: Binding(get: { !onboarded && store.loadedPrs }, set: { if !$0 { onboarded = true } })) { WelcomeSheet(done: { onboarded = true }) }
@@ -160,24 +156,27 @@ struct StateView: View {
     let icon: String, title: String, message: String
     var action: (title: String, run: () -> Void)?
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            Text(title).font(.title3.weight(.semibold))
-            Text(message).foregroundStyle(Theme.muted).multilineTextAlignment(.center).textSelection(.enabled)
-            if let a = action { Button(a.title, action: a.run).buttonStyle(SecondaryButton()).padding(.top, 4) }
+        ContentUnavailableView {
+            Label(title, systemImage: icon)
+        } description: {
+            Text(message).textSelection(.enabled)
+        } actions: {
+            if let a = action { Button(a.title, action: a.run).buttonStyle(.bordered) }
         }
-        .padding(32).frame(maxWidth: 480)
+        .frame(maxWidth: 480)
     }
 }
 
 struct MainView: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    @State private var columns = NavigationSplitViewVisibility.automatic
 
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
+                .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 420)
         } detail: {
             if store.selection.count > 1 {
@@ -187,7 +186,7 @@ struct MainView: View {
                     VStack(spacing: 12) {
                         StateView(icon: "wifi.exclamationmark", title: "Could not load pull requests", message: e,
                                   action: ("Try again", { Task { await store.refresh() } }))
-                        Button("Open Settings") { openWindow(id: "settings") }.buttonStyle(.link)
+                        Button("Open Settings") { openSettings() }.buttonStyle(.link)
                         if let t = store.lastUpdated { Text("Last updated \(t.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.muted) }
                     }
                 } else {
@@ -199,24 +198,36 @@ struct MainView: View {
                 // Gives the detail exactly the room the window offers, so rigid content can't push the layout wider than the window.
                 GeometryReader { g in
                     PRDetailView().frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-                        .id(store.selectedId).transition(.opacity).animation(.easeOut(duration: 0.15), value: store.selectedId)
+                        .id(store.selectedId).transition(.opacity).animation(Motion.quick, value: store.selectedId)
                 }
                 .clipped()
             }
         }
+        .toolbar(removing: .sidebarToggle)
+        .navigationTitle(store.selection.count == 1 ? (store.selected.map { "\($0.repo) #\(String($0.number))" } ?? "Multiverse") : "Multiverse")
         .toolbar {
-            ToolbarItem { AccountBadge() }
+            ToolbarItem(placement: .navigation) {
+                Button { withAnimation(Motion.smooth) { columns = columns == .detailOnly ? .all : .detailOnly } } label: { Label("Toggle sidebar", systemImage: "sidebar.left") }
+                    .help("Show or hide the sidebar")
+            }.flat()
             ToolbarItem {
-                Button { openWindow(id: "settings") } label: { Label("Settings", systemImage: "gearshape") }
+                Button { Task { await store.refresh() } } label: {
+                    if store.refreshing { ProgressView().controlSize(.small) } else { Label("Refresh", systemImage: "arrow.clockwise") }
+                }
+                .help(store.refreshing ? "Checking for new pull requests…" : "Refresh (⌘R)").disabled(store.refreshing)
+            }.flat()
+            ToolbarItem { AccountBadge() }.flat()
+            ToolbarItem {
+                Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
                     .help("Settings (⌘,)")
-            }
+            }.flat()
         }
     }
 }
 
 struct AccountBadge: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @State private var open = false
 
     private var ok: Bool { store.auth?.copilot.isAuthenticated == true }
@@ -250,7 +261,7 @@ struct AccountBadge: View {
                 } else {
                     Label(store.auth == nil ? "Checking…" : "Copilot not signed in", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)
-                    Button("How to sign in") { open = false; openWindow(id: "settings") }.buttonStyle(SecondaryButton())
+                    Button("How to sign in") { open = false; openSettings() }.buttonStyle(.bordered)
                 }
             }
             .padding(14).frame(minWidth: 220, alignment: .leading)
@@ -278,7 +289,7 @@ struct QuickOpen: View {
         let all = store.allPrs
         guard !q.isEmpty else { return Array(all.prefix(30)) }
         return all.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.author.localizedCaseInsensitiveContains(q)
-            || $0.repo.localizedCaseInsensitiveContains(q) || "#\($0.number)".contains(q) || "\($0.number)" == q }
+            || $0.repo.localizedCaseInsensitiveContains(q) || "#\(String($0.number))".contains(q) || "\($0.number)" == q }
     }
 
     var body: some View {
@@ -304,7 +315,7 @@ struct QuickOpen: View {
                                 Button { choose(pr) } label: {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(pr.title).font(.callout.weight(.medium)).lineLimit(1)
-                                        Text("\(pr.repo) #\(pr.number) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                        Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 7)
                                     .background(i == highlighted ? Theme.raised : .clear).contentShape(Rectangle())
@@ -332,7 +343,7 @@ struct QuickOpen: View {
 
 struct WelcomeSheet: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     let done: () -> Void
 
     private let points: [(icon: String, title: String, text: String)] = [
@@ -357,9 +368,9 @@ struct WelcomeSheet: View {
             if let login = store.auth?.copilot.login { Text("Copilot signed in as \(login)").font(.callout).foregroundStyle(Theme.muted) }
             else { Text("Copilot is not signed in yet. Open the account menu in the toolbar.").font(.callout).foregroundStyle(Theme.warning) }
             HStack {
-                Button("Open Settings") { openWindow(id: "settings"); done() }.buttonStyle(SecondaryButton())
+                Button("Open Settings") { openSettings(); done() }.buttonStyle(.bordered)
                 Spacer()
-                Button("Get started", action: done).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+                Button("Get started", action: done).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
         .padding(28).frame(width: 520).background(Theme.background)
@@ -385,7 +396,7 @@ struct ShortcutsSheet: View {
                 }
             }
             Text("Single keys are ignored while you type in a text field.").font(.caption).foregroundStyle(Theme.muted)
-            HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction) }
+            HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction) }
         }
         .padding(22).frame(width: 440).background(Theme.background)
     }
