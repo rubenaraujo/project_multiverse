@@ -22,7 +22,7 @@ struct BatchView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(pr.title).font(.callout.weight(.medium))
-                                Text("\(pr.repo) #\(pr.number) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
                             }
                             Spacer()
                             ReviewBadge(pr: pr)

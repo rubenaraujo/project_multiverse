@@ -110,7 +110,7 @@ struct Header: View {
             Color.clear.frame(height: 0).trackWidth($width)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    let title = (Text(pr.title).font(.title2.weight(.semibold)) + Text(" #\(pr.number)").font(.title2).foregroundStyle(Theme.muted))
+                    let title = (Text(pr.title).font(.title2.weight(.semibold)) + Text(" #\(String(pr.number))").font(.title2).foregroundStyle(Theme.muted))
                     if let url = URL(string: pr.url) {
                         Link(destination: url) { title.multilineTextAlignment(.leading) }
                             .buttonStyle(.plain).help("Open on GitHub")
@@ -135,7 +135,7 @@ struct Header: View {
         }
         .padding(.horizontal, 20).padding(.top, 8)
         .sheet(isPresented: approving) { ApproveSheet(pr: pr) }
-        .confirmationDialog("Discard the AI review of #\(pr.number)?", isPresented: $confirmDiscard) {
+        .confirmationDialog("Discard the AI review of #\(String(pr.number))?", isPresented: $confirmDiscard) {
             Button("Discard AI review", role: .destructive) { Task { await store.discardReview() } }
         } message: { Text("AI comments, summary and chat are deleted. Comments you wrote yourself are kept.") }
     }
@@ -153,7 +153,7 @@ struct ApproveSheet: View {
     var body: some View {
         let live = store.config?.allowPosting == true
         VStack(alignment: .leading, spacing: 14) {
-            Text("Approve #\(pr.number)").font(.title3.weight(.semibold))
+            Text("Approve #\(String(pr.number))").font(.title3.weight(.semibold))
             Text(pr.title).foregroundStyle(Theme.muted).lineLimit(2)
             if !live { Badge(text: "Dry run (posting disabled)", color: Theme.warning, icon: "lock.fill") }
             Text("Message (optional)").font(.subheadline).foregroundStyle(Theme.muted)

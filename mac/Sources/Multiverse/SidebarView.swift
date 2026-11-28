@@ -73,7 +73,7 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
-            .background(NoSelectionHighlight())
+            .background(NoSelectionHighlight(token: store.selection.count))
             .onKeyPress("j") { store.moveSelection(1); return .handled }
             .onKeyPress("k") { store.moveSelection(-1); return .handled }
             .contextMenu(forSelectionType: String.self) { ids in
@@ -229,7 +229,7 @@ struct PRRow: View {
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 Text(pr.title).font(.callout.weight(.medium)).lineLimit(compact ? 1 : 2).foregroundStyle(selected ? Color.white : Theme.text)
                 HStack(spacing: 6) {
-                    Text("#\(pr.number) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : "")).font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
+                    Text("#\(String(pr.number)) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : "")).font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
                     if compact {
                         Circle().fill(statusColor).frame(width: 7, height: 7)
                         ReviewBadge(pr: pr)
@@ -381,17 +381,36 @@ private struct CountBadge: View {
 }
 
 /// Turns off the table's solid selection highlight so rows can draw their own, softer one.
+/// SwiftUI can restore the style when focus or selection changes, so it is re-applied on those events.
 private struct NoSelectionHighlight: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ v: NSView, context: Context) {
-        DispatchQueue.main.async {
-            guard let root = v.window?.contentView else { return }
-            let mine = v.convert(v.bounds, to: nil)
+    let token: Int
+
+    final class Probe: NSView {
+        var observers: [NSObjectProtocol] = []
+        func apply() {
+            guard let root = window?.contentView else { return }
+            let mine = convert(bounds, to: nil)
             func walk(_ n: NSView) {
-                if let t = n as? NSTableView, t.convert(t.bounds, to: nil).intersects(mine) { t.selectionHighlightStyle = .none }
+                if let t = n as? NSTableView, t.convert(t.bounds, to: nil).intersects(mine), t.selectionHighlightStyle != .none {
+                    t.selectionHighlightStyle = .none
+                }
                 n.subviews.forEach(walk)
             }
             walk(root)
         }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = [NSTableView.selectionDidChangeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                    DispatchQueue.main.async { self?.apply() }
+                }
+            }
+            DispatchQueue.main.async { self.apply() }
+        }
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ v: Probe, context: Context) { DispatchQueue.main.async { v.apply() } }
 }

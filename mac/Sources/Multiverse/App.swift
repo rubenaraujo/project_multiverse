@@ -59,7 +59,7 @@ struct MenuBarList: View {
         let top = store.prs.prefix(10)
         if top.isEmpty { Text(store.loadedPrs ? "Nothing is waiting for you" : "Loading…") }
         ForEach(Array(top)) { pr in
-            Button("\(pr.repo)#\(pr.number) · \(pr.title)") { open(pr) }
+            Button("\(pr.repo)#\(String(pr.number)) · \(pr.title)") { open(pr) }
         }
         if store.prs.count > top.count { Text("+ \(store.prs.count - top.count) more") }
         Divider()
@@ -201,7 +201,7 @@ struct MainView: View {
             }
         }
         .toolbar(removing: .sidebarToggle)
-        .navigationTitle(store.selection.count == 1 ? (store.selected.map { "\($0.repo) #\($0.number)" } ?? "Multiverse") : "Multiverse")
+        .navigationTitle(store.selection.count == 1 ? (store.selected.map { "\($0.repo) #\(String($0.number))" } ?? "Multiverse") : "Multiverse")
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button { withAnimation(Motion.smooth) { columns = columns == .detailOnly ? .all : .detailOnly } } label: { Label("Toggle sidebar", systemImage: "sidebar.left") }
@@ -284,7 +284,7 @@ struct QuickOpen: View {
         let all = store.allPrs
         guard !q.isEmpty else { return Array(all.prefix(30)) }
         return all.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.author.localizedCaseInsensitiveContains(q)
-            || $0.repo.localizedCaseInsensitiveContains(q) || "#\($0.number)".contains(q) || "\($0.number)" == q }
+            || $0.repo.localizedCaseInsensitiveContains(q) || "#\(String($0.number))".contains(q) || "\($0.number)" == q }
     }
 
     var body: some View {
@@ -310,7 +310,7 @@ struct QuickOpen: View {
                                 Button { choose(pr) } label: {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(pr.title).font(.callout.weight(.medium)).lineLimit(1)
-                                        Text("\(pr.repo) #\(pr.number) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                        Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 7)
                                     .background(i == highlighted ? Theme.raised : .clear).contentShape(Rectangle())

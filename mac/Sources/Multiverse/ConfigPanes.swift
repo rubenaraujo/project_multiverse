@@ -90,7 +90,7 @@ struct SourcesPane: View {
                 if let p = preview {
                     Text("\(p.count) pull request\(p.count == 1 ? "" : "s") would be listed").font(.callout.weight(.medium))
                     ForEach(p.prs) { i in
-                        Text("\(i.repo)#\(i.number)  \(i.title)").font(.callout).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text("\(i.repo)#\(String(i.number))  \(i.title)").font(.callout).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                 }
             }
