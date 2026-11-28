@@ -166,9 +166,10 @@ func badgeHelp(_ t: String) -> String? {
     ][t] ?? (t.hasPrefix("Resolved by") ? "The conversation was marked resolved by this person." : nil)
 }
 
-/// The detail tabs as a native segmented control; counts show what is waiting in each.
+/// Flat detail tabs under the PR header. The active tab is underlined; counts are small badges, not part of the name.
 struct DetailTabPicker: View {
     @Environment(Store.self) private var store
+    @Namespace private var underline
     private func count(_ t: DetailTab) -> Int {
         switch t {
         case .diff: store.detail?.info.changedFiles ?? 0
@@ -178,13 +179,32 @@ struct DetailTabPicker: View {
         }
     }
     var body: some View {
-        @Bindable var store = store
-        Picker("View", selection: $store.tab) {
+        HStack(spacing: Space.l) {
             ForEach(DetailTab.allCases) { t in
-                Text(count(t) > 0 ? "\(t.rawValue) \(count(t))" : t.rawValue).tag(t)
+                let active = store.tab == t
+                Button { withAnimation(Motion.quick) { store.tab = t } } label: {
+                    HStack(spacing: 6) {
+                        Text(t.rawValue).fontWeight(active ? .semibold : .regular)
+                        if count(t) > 0 {
+                            Text("\(count(t))").font(.caption2.monospacedDigit().weight(.semibold))
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(.quaternary, in: Capsule())
+                        }
+                    }
+                    .foregroundStyle(active ? Color.primary : Color.secondary)
+                    .padding(.vertical, Space.s)
+                    .overlay(alignment: .bottom) {
+                        if active { Rectangle().fill(Color.accentColor).frame(height: 2).matchedGeometryEffect(id: "tab", in: underline) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
+            Spacer()
         }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        .padding(.horizontal, Space.l)
+        .background(alignment: .bottom) { Divider() }
     }
 }
 

@@ -203,9 +203,6 @@ struct MainView: View {
         .toolbar(removing: .sidebarToggle)
         .navigationTitle(store.selection.count == 1 ? (store.selected.map { "\($0.repo) #\($0.number)" } ?? "Multiverse") : "Multiverse")
         .toolbar {
-            if store.selection.count == 1, store.selected != nil, store.detail != nil {
-                ToolbarItem(placement: .principal) { DetailTabPicker() }
-            }
             ToolbarItem(placement: .navigation) {
                 Button { withAnimation(Motion.smooth) { columns = columns == .detailOnly ? .all : .detailOnly } } label: { Label("Toggle sidebar", systemImage: "sidebar.left") }
                     .help("Show or hide the sidebar")

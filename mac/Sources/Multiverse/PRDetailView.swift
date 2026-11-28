@@ -8,7 +8,7 @@ struct PRDetailView: View {
         VStack(spacing: 0) {
             if store.config?.allowPosting == false { DryRunBanner() }
             if let pr = store.selected { Header(pr: pr) }
-            Divider()
+            if store.detail != nil { DetailTabPicker() } else { Divider() }
             Group {
                 if store.loadingDetail && store.detail == nil {
                     VStack(spacing: 10) { ProgressView(); Text("Loading PR…").foregroundStyle(Theme.muted) }.frame(maxHeight: .infinity)
