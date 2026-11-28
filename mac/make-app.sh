@@ -24,7 +24,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Multiverse</string>
 <key>CFBundleDisplayName</key><string>Multiverse</string>
-<key>CFBundleIdentifier</key><string>local.pr-review</string>
+<key>CFBundleIdentifier</key><string>com.multiverse.app</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleExecutable</key><string>Multiverse</string>
 <key>CFBundlePackageType</key><string>APPL</string>

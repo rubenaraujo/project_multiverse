@@ -121,3 +121,7 @@ Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh inter
 - The sidebar remembers filters, sort, tab and selection; groups by Priority ("Ready to approve" for green, mergeable PRs you have not approved, then "Requested of you", "Author replied", …); has compact rows and an "Updated … ago" footer. Errors offer "Try again".
 - Diff: changed words are highlighted inside modified lines, the file filter also searches code, `u` jumps to the next unviewed file and "Hide viewed" tidies the list. Drag-to-comment works in unified layout only.
 - Settings have a search box; a welcome sheet appears on first launch; animations respect macOS Reduce Motion.
+
+## License
+
+Proprietary, all rights reserved (see `LICENSE`). Private repository.
