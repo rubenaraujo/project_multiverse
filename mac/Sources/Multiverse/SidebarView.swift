@@ -112,8 +112,6 @@ struct SidebarView: View {
             ToolbarItemGroup {
                 reviewMenu
                 filterMenu
-                Button { Task { await store.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .help("Refresh (⌘R)").disabled(store.refreshing)
             }.flat()
         }
     }
@@ -152,7 +150,7 @@ struct SidebarView: View {
                 let on = store.filtersActive || store.sort != .repo
                 Label("View", systemImage: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
-            .help("Sort, filter and density")
+            .menuIndicator(.hidden).help("Sort, filter and density")
             .accessibilityLabel("Sort and filter")
     }
 
@@ -168,7 +166,7 @@ struct SidebarView: View {
         } label: {
             Label("Review", systemImage: "sparkles")
         }
-        .help("Review several PRs")
+        .menuIndicator(.hidden).help("Review several PRs")
         .accessibilityLabel("Review several pull requests")
     }
 }

@@ -167,10 +167,11 @@ struct StateView: View {
 struct MainView: View {
     @Environment(Store.self) private var store
     @Environment(\.openSettings) private var openSettings
+    @State private var columns = NavigationSplitViewVisibility.automatic
 
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 420)
         } detail: {
@@ -198,11 +199,20 @@ struct MainView: View {
                 .clipped()
             }
         }
+        .toolbar(removing: .sidebarToggle)
         .navigationTitle(store.selection.count == 1 ? (store.selected.map { "\($0.repo) #\($0.number)" } ?? "Multiverse") : "Multiverse")
         .toolbar {
             if store.selection.count == 1, store.selected != nil, store.detail != nil {
                 ToolbarItem(placement: .principal) { DetailTabPicker() }
             }
+            ToolbarItem(placement: .navigation) {
+                Button { withAnimation(Motion.smooth) { columns = columns == .detailOnly ? .all : .detailOnly } } label: { Label("Toggle sidebar", systemImage: "sidebar.left") }
+                    .help("Show or hide the sidebar")
+            }.flat()
+            ToolbarItem {
+                Button { Task { await store.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .help("Refresh (⌘R)").disabled(store.refreshing)
+            }.flat()
             ToolbarItem { AccountBadge() }.flat()
             ToolbarItem {
                 Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
