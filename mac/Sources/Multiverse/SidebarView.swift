@@ -109,7 +109,8 @@ struct SidebarView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .searchable(text: $store.filterText, placement: .sidebar, prompt: "Filter pull requests")
         .toolbar {
-            ToolbarItemGroup {
+            if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
+            ToolbarItemGroup(placement: .primaryAction) {
                 reviewMenu
                 filterMenu
             }.flat()
