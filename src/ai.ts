@@ -1,0 +1,148 @@
+import { CopilotClient, approveAll, defineTool, type CopilotSession } from "@github/copilot-sdk";
+import { z } from "zod";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { config } from "./config.js";
+import { getFile, prKey, slug, type PrRef } from "./prs.js";
+import { effectiveSettings, loadSettings } from "./settings.js";
+import { DraftSchema, PolishSchema, buildPolishSystemPrompt, buildSystemPrompt, type DraftOutput, type PolishOutput } from "./prompt.js";
+
+// An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
+if (process.env.PR_REVIEW_USE_ENV_CLI !== "1") delete process.env.COPILOT_CLI_PATH;
+
+let client: CopilotClient | undefined;
+const sessions = new Map<string, CopilotSession>();
+
+function getClient() {
+  return (client ??= new CopilotClient());
+}
+
+export async function listModels(): Promise<{ id: string; name: string }[]> {
+  const c = getClient();
+  await c.start();
+  const models = await c.listModels();
+  return models.map((m: any) => ({ id: m.id, name: m.name ?? m.id }));
+}
+
+export async function copilotAuth(): Promise<{ isAuthenticated: boolean; login?: string; host?: string; authType?: string; statusMessage?: string }> {
+  try {
+    const c = getClient();
+    await c.start();
+    return await c.getAuthStatus();
+  } catch (e) {
+    return { isAuthenticated: false, statusMessage: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function stopAi() {
+  await client?.stop();
+  client = undefined;
+  sessions.clear();
+}
+
+function sessionConfig(pr: PrRef, headSha: string, systemPrompt: string, workingDirectory: string, model: string) {
+  const getFileTool = defineTool("get_file", {
+    description: "Read a file of the PR repository at the PR head commit. Use it to see context around the diff.",
+    parameters: z.object({ path: z.string().describe("Repository-relative path") }),
+    skipPermission: true,
+    handler: async ({ path }) => {
+      const text = await getFile(pr, path, headSha);
+      return text.length > 200_000 ? `${text.slice(0, 200_000)}\n[truncated]` : text;
+    },
+  });
+  return {
+    model,
+    workingDirectory,
+    systemMessage: { mode: "append" as const, content: systemPrompt },
+    tools: [getFileTool],
+    // Review only: no shell, no file edits, only our read-only custom tool.
+    availableTools: ["custom:*"],
+    onPermissionRequest: approveAll,
+  };
+}
+
+const modelFor = async (pr: PrRef) => effectiveSettings(slug(pr), await loadSettings()).model;
+
+async function workDir(pr: PrRef) {
+  const dir = join(config.dataDir, "work", prKey(pr).replace(/[^\w.-]+/g, "_"));
+  await mkdir(dir, { recursive: true });
+  return dir;
+}
+
+export interface Progress {
+  (event: { type: "delta" | "tool" | "status"; text: string }): void;
+}
+
+function attachProgress(session: CopilotSession, onProgress?: Progress) {
+  if (!onProgress) return () => {};
+  return session.on((e: any) => {
+    if (e.type === "assistant.message_delta") onProgress({ type: "delta", text: e.data.deltaContent });
+    else if (e.type === "tool.execution_start") onProgress({ type: "tool", text: `${e.data.toolName} ${JSON.stringify(e.data.arguments ?? {})}` });
+  });
+}
+
+const REVIEW_TIMEOUT = 10 * 60_000;
+const reviewing = new Map<string, CopilotSession>();
+
+/** Stops the AI review that is running for this PR. Returns false when none is running. */
+export async function cancelReview(pr: PrRef): Promise<boolean> {
+  const s = reviewing.get(prKey(pr));
+  if (!s) return false;
+  await s.abort();
+  return true;
+}
+
+export async function generateDraft(
+  pr: PrRef, headSha: string, prompt: string, onProgress?: Progress,
+): Promise<{ sessionId: string; output: DraftOutput }> {
+  const session = await getClient().createSession(
+    sessionConfig(pr, headSha, await buildSystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+  );
+  sessions.set(session.sessionId, session);
+  reviewing.set(prKey(pr), session);
+  const off = attachProgress(session, onProgress);
+  try {
+    const output = await session.sendAndWait({ prompt }, DraftSchema, REVIEW_TIMEOUT);
+    return { sessionId: session.sessionId, output: DraftSchema.parse(output) };
+  } finally {
+    off();
+    reviewing.delete(prKey(pr));
+  }
+}
+
+async function getSession(pr: PrRef, headSha: string, sessionId: string): Promise<CopilotSession> {
+  const live = sessions.get(sessionId);
+  if (live) return live;
+  const resumed = await getClient().resumeSession(
+    sessionId,
+    sessionConfig(pr, headSha, await buildSystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+  );
+  sessions.set(sessionId, resumed);
+  return resumed;
+}
+
+export async function ask(
+  pr: PrRef, headSha: string, sessionId: string, question: string, onProgress?: Progress,
+): Promise<string> {
+  const session = await getSession(pr, headSha, sessionId);
+  const off = attachProgress(session, onProgress);
+  try {
+    const res = await session.sendAndWait({ prompt: question }, 5 * 60_000);
+    return res?.data.content ?? "";
+  } finally {
+    off();
+  }
+}
+
+/** One-shot rewrite of a user-written comment. Uses a throwaway session so it never touches the review chat. */
+export async function polishComment(pr: PrRef, headSha: string, prompt: string): Promise<PolishOutput> {
+  const c = getClient();
+  const session = await c.createSession(
+    sessionConfig(pr, headSha, await buildPolishSystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+  );
+  try {
+    return PolishSchema.parse(await session.sendAndWait({ prompt }, PolishSchema, 3 * 60_000));
+  } finally {
+    await c.deleteSession(session.sessionId).catch(() => {});
+  }
+}

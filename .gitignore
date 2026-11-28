@@ -1,0 +1,5 @@
+node_modules
+mac/.build
+mac/Multiverse.app
+dist
+.DS_Store

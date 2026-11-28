@@ -1,0 +1,92 @@
+import { writeFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadSettings } from "./settings.js";
+import { gh, graphql } from "./gh.js";
+import { getHeadSha, slug, type PrRef } from "./prs.js";
+import { saveDraft, type Draft, type DraftComment } from "./drafts.js";
+
+export type ReviewEvent = "COMMENT" | "APPROVE" | "REQUEST_CHANGES";
+
+export interface SubmitRequest {
+  event?: ReviewEvent;
+  body?: string;
+  resolveThreadIds?: string[];
+  dryRun?: boolean;
+}
+
+export function commentText(c: DraftComment): string {
+  return c.suggestion ? `${c.body}\n\n\`\`\`suggestion\n${c.suggestion}\n\`\`\`` : c.body;
+}
+
+/** Build the single-review payload: valid comments go inline, invalid ones go into the review body. */
+export function buildPayload(draft: Draft, req: SubmitRequest) {
+  const accepted = draft.comments.filter((c) => c.status === "accepted");
+  const inline = accepted.filter((c) => !c.invalid);
+  const outside = accepted.filter((c) => c.invalid);
+  const parts = [req.body?.trim(), ...outside.map((c) => `\`${c.path}:${c.line}\` - ${commentText(c)}`)].filter(Boolean);
+  const event = req.event ?? "COMMENT";
+  let body = parts.join("\n\n");
+  if (event === "REQUEST_CHANGES" && !body) {
+    if (inline.length === 0) throw new Error("REQUEST_CHANGES needs a body or comments");
+    body = "Requesting changes, see the inline comments.";
+  }
+  return build(draft, event, body, inline);
+}
+
+function build(draft: Draft, event: ReviewEvent, body: string, inline: DraftComment[]) {
+  return {
+    commit_id: draft.headSha,
+    event,
+    body,
+    comments: inline.map((c) => ({
+      path: c.path, line: c.line, side: c.side,
+      ...(c.startLine !== undefined && c.startLine !== c.line ? { start_line: c.startLine, start_side: c.side } : {}),
+      body: commentText(c),
+    })),
+  };
+}
+
+export interface SubmitResult {
+  dryRun: boolean;
+  payload: ReturnType<typeof buildPayload>;
+  resolved: string[];
+}
+
+export async function submit(pr: PrRef, draft: Draft, req: SubmitRequest): Promise<SubmitResult> {
+  const payload = buildPayload(draft, req);
+  const resolveIds = req.resolveThreadIds ?? [];
+  if (!payload.comments.length && !payload.body && payload.event === "COMMENT" && !resolveIds.length) {
+    throw new Error("Nothing to submit");
+  }
+  const dryRun = req.dryRun ?? !(await loadSettings()).allowPosting;
+  if (dryRun) return { dryRun, payload, resolved: [] };
+
+  const head = await getHeadSha(pr);
+  if (head !== draft.headSha) {
+    throw new Error(`The PR changed while reviewing (draft on ${draft.headSha.slice(0, 7)}, head is ${head.slice(0, 7)}). Regenerate the draft.`);
+  }
+  const resolved: string[] = [];
+  for (const id of resolveIds) {
+    await graphql(`mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }`, { id });
+    resolved.push(id);
+  }
+  if (payload.comments.length || payload.body || payload.event !== "COMMENT") {
+    const dir = await mkdtemp(join(tmpdir(), "pr-review-"));
+    try {
+      const f = join(dir, "review.json");
+      await writeFile(f, JSON.stringify(payload));
+      await gh(["api", "--method", "POST", `repos/${slug(pr)}/pulls/${pr.number}/reviews`, "--input", f]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+  // Posted comments are never sent again, even if the user submits another review from this draft.
+  for (const c of draft.comments) if (c.status === "accepted") c.status = "posted";
+  // A draft made only to submit (no AI review, no comments) is not kept, so the PR still counts as not reviewed by the app.
+  if (draft.sessionId || draft.comments.length) {
+    draft.submittedAt = new Date().toISOString();
+    await saveDraft(draft);
+  }
+  return { dryRun, payload, resolved };
+}

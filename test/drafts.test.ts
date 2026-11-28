@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sandbox, DIFF } from "./helpers.js";
+
+await sandbox();
+const d = await import("../src/drafts.js");
+const { indexDiff, isLineInDiff, fileDiff } = await import("../src/diff.js");
+
+const out = (o: any = {}) => ({
+  comments: [{ title: "t", path: "src/a.py", line: 2, startLine: null, side: "RIGHT" as const, severity: "blocker" as const, body: "b", suggestion: null }],
+  considered: 2, dropped: 1, skimmed: [], summary: "s", recommendation: "comment" as const, ...o,
+});
+
+test("drafts round-trip through disk and keys with odd characters are safe", async () => {
+  const key = "ghe.example.com/acme/shop#12";
+  const draft = d.toDraft(key, "abc", "s", out(), DIFF);
+  await d.saveDraft(draft);
+  assert.deepEqual(await d.loadDraft(key), JSON.parse(JSON.stringify(draft)));
+  assert.equal(await d.loadDraft("never/saved#1"), null);
+});
+
+test("listDrafts summarises drafts and ignores broken files", async () => {
+  const { writeFile, mkdir } = await import("node:fs/promises");
+  const a = d.toDraft("acme/list#1", "h", "s", out(), DIFF);
+  a.comments[0].status = "accepted";
+  await d.saveDraft(a);
+  await mkdir(`${process.env.PR_REVIEW_DATA}/drafts`, { recursive: true });
+  await writeFile(`${process.env.PR_REVIEW_DATA}/drafts/broken.json`, "nope");
+  const info = (await d.listDrafts()).find((x) => x.key === "acme/list#1")!;
+  assert.deepEqual([info.comments, info.accepted, info.posted], [1, 1, 0]);
+});
+
+test("a comment on a line outside the diff is flagged, a range needs both ends in the diff", () => {
+  const bad = d.toDraft("k#1", "h", "s", out({ comments: [{ ...out().comments[0], line: 99 }] }), DIFF);
+  assert.match(bad.comments[0].invalid!, /not part of the PR diff/);
+  const range = d.toDraft("k#1", "h", "s", out({ comments: [{ ...out().comments[0], line: 3, startLine: 50 }] }), DIFF);
+  assert.ok(range.comments[0].invalid);
+  const ok = d.toDraft("k#1", "h", "s", out({ comments: [{ ...out().comments[0], line: 3, startLine: 2 }] }), DIFF);
+  assert.equal(ok.comments[0].invalid, undefined);
+});
+
+test("recommendation: comment becomes approve only when there is nothing to say", () => {
+  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [] }), DIFF).recommendation, "approve");
+  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "request_changes" }), DIFF).recommendation, "request_changes");
+  assert.equal(d.toDraft("k#1", "h", "s", out(), DIFF).recommendation, "comment");
+});
+
+test("patchComment validates ids, edits flag only on real changes, suggestion can be cleared", () => {
+  const draft = d.toDraft("k#1", "h", "s", out(), DIFF);
+  const id = draft.comments[0].id;
+  assert.throws(() => d.patchComment(draft, "nope", {}), /Unknown comment/);
+  assert.equal(d.patchComment(draft, id, { body: "b" }).edited, false);
+  assert.equal(d.patchComment(draft, id, { status: "accepted" }).status, "accepted");
+  assert.equal(d.patchComment(draft, id, { suggestion: "x" }).suggestion, "x");
+  assert.equal(d.patchComment(draft, id, { suggestion: "" }).suggestion, undefined);
+  assert.equal(draft.comments[0].edited, true);
+  assert.equal(d.patchComment(draft, id, { severity: "optional" }).severity, "optional");
+});
+
+test("manual comments: unknown file is rejected as not in the diff", () => {
+  const draft = d.emptyDraft("k#2", "h");
+  const c = d.addManualComment(draft, { path: "nope.ts", line: 1, side: "RIGHT", body: "x" } as any, DIFF);
+  assert.ok(c.invalid);
+  assert.equal(c.manual, true);
+  assert.equal(draft.comments.length, 1);
+  assert.throws(() => d.deleteManualComment(draft, "missing"), /Unknown comment/);
+});
+
+test("discardAiReview keeps manual comments only and deletes empty drafts", async () => {
+  const draft = d.toDraft("acme/discard#1", "h", "sess", out(), DIFF);
+  d.addManualComment(draft, { path: "src/a.py", line: 2, side: "RIGHT", body: "mine" } as any, DIFF);
+  await d.saveDraft(draft);
+  const kept = await d.discardAiReview("acme/discard#1");
+  assert.equal(kept?.sessionId, "");
+  assert.deepEqual(kept?.comments.map((c) => c.body), ["mine"]);
+  assert.equal(kept?.summary, "");
+  const only = d.toDraft("acme/discard#2", "h", "sess", out(), DIFF);
+  await d.saveDraft(only);
+  assert.equal(await d.discardAiReview("acme/discard#2"), null);
+  assert.equal(await d.loadDraft("acme/discard#2"), null);
+  assert.equal(await d.discardAiReview("acme/never#3"), null);
+});
+
+test("indexDiff: no-newline marker does not shift numbers, binary and empty diffs are fine", () => {
+  const diff = `diff --git a/f.txt b/f.txt
+--- a/f.txt
++++ b/f.txt
+@@ -1,2 +1,2 @@
+-a
+\\ No newline at end of file
++b
+\\ No newline at end of file
+ c
+diff --git a/img.png b/img.png
+Binary files a/img.png and b/img.png differ
+`;
+  const idx = indexDiff(diff);
+  assert.deepEqual([...idx.get("f.txt")!.RIGHT], [1, 2]);
+  assert.deepEqual([...idx.get("f.txt")!.LEFT], [1, 2]);
+  assert.equal(idx.has("img.png"), false);
+  assert.equal(indexDiff("").size, 0);
+});
+
+test("indexDiff: several hunks, and lines starting with '++' or '--' inside a hunk are content", () => {
+  const diff = `diff --git a/f.js b/f.js
+--- a/f.js
++++ b/f.js
+@@ -1,2 +1,2 @@
+ keep
+---old comment
++++new comment
+@@ -40 +40,2 @@
+ x
++y
+`;
+  const idx = indexDiff(diff).get("f.js")!;
+  assert.ok(idx.LEFT.has(2) && idx.RIGHT.has(2));
+  assert.ok(idx.RIGHT.has(40) && idx.RIGHT.has(41));
+  assert.ok(!idx.RIGHT.has(42) && !idx.LEFT.has(41));
+});
+
+test("isLineInDiff defaults to the right side and handles unknown files", () => {
+  const idx = indexDiff(DIFF);
+  assert.equal(isLineInDiff(idx, "src/a.py", 2), true);
+  assert.equal(isLineInDiff(idx, "src/a.py", 2, "LEFT"), true);
+  assert.equal(isLineInDiff(idx, "src/a.py", 3, "LEFT"), true);
+  assert.equal(isLineInDiff(idx, "src/a.py", 4, "LEFT"), false);
+  assert.equal(isLineInDiff(idx, "src/a.py", 5), false);
+  assert.equal(isLineInDiff(idx, "other.py", 1), false);
+});
+
+test("fileDiff treats regex characters in the path literally", () => {
+  const diff = `diff --git a/a+b.ts b/a+b.ts\n--- a/a+b.ts\n+++ b/a+b.ts\n@@ -1 +1 @@\n-x\n+y\ndiff --git a/aab.ts b/aab.ts\n--- a/aab.ts\n+++ b/aab.ts\n@@ -1 +1 @@\n-1\n+2\n`;
+  assert.match(fileDiff(diff, "a+b.ts"), /\+y/);
+  assert.ok(!fileDiff(diff, "a+b.ts").includes("aab"));
+});

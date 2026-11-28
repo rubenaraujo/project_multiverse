@@ -1,0 +1,138 @@
+import { z } from "zod";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { config } from "./config.js";
+import { RULE_FILES, readRulesMarkdown, stripDisabled } from "./rules.js";
+import { effectiveSettings, loadSettings, preferencesPrompt, profileFor } from "./settings.js";
+import { currentUser } from "./prs.js";
+
+export const CommentSchema = z.object({
+  title: z.string().describe("One-line title naming the problem"),
+  path: z.string().describe("File path exactly as in the diff"),
+  line: z.number().int().describe("Line number (end line for a range) that is part of the diff"),
+  startLine: z.number().int().nullable().describe("First line of a multi-line range, or null for a single line"),
+  side: z.enum(["LEFT", "RIGHT"]).describe("RIGHT for added/context lines, LEFT for removed lines"),
+  severity: z.enum(["blocker", "optional"]),
+  body: z.string().describe("Exact comment text to post, in the comment language from the user preferences, following the comment style"),
+  suggestion: z.string().nullable().describe("Replacement lines for a GitHub suggestion block, only for small fixes to the commented lines, otherwise null"),
+});
+
+export const DraftSchema = z.object({
+  comments: z.array(CommentSchema),
+  considered: z.number().int().describe("Candidate issues considered before the confidence filter"),
+  dropped: z.number().int().describe("Candidates dropped under the confidence bar"),
+  skimmed: z.array(z.string()).describe("Files only skimmed (generated, lockfiles, ...)"),
+  summary: z.string().describe("Two or three sentences on what the PR does and the overall verdict"),
+  recommendation: z.enum(["approve", "comment", "request_changes"]),
+});
+
+export type DraftOutput = z.infer<typeof DraftSchema>;
+
+/** Fills {{host}} and {{user}} in the skill texts so they carry no company or account names. */
+async function render(text: string): Promise<string> {
+  let out = text.replaceAll("{{host}}", config.host);
+  if (out.includes("{{user}}")) out = out.replaceAll("{{user}}", await currentUser().catch(() => "<user>"));
+  return out;
+}
+
+async function philosophy(): Promise<string> {
+  const skill = await readFile(join(config.skillDir, RULE_FILES.skill), "utf8");
+  const m = /## Review Philosophy\n([\s\S]*?)\n## /.exec(skill);
+  return m ? render(m[1].trim()) : "";
+}
+
+/** Rules, comment style and preferences for a repository: global, with the matching profile applied on top. */
+async function promptParts(repo: string) {
+  const global = await loadSettings();
+  const profile = profileFor(repo, global);
+  const [rules, style] = await Promise.all([
+    readRulesMarkdown(profile?.customRules ? profile.id : undefined),
+    readFile(join(config.skillDir, RULE_FILES["comment-style"]), "utf8"),
+  ]);
+  return { rules: await render(rules), style: await render(style), settings: effectiveSettings(repo, global) };
+}
+
+/** System prompt built from the skill markdown, so editing the rules changes the next review. */
+export async function buildSystemPrompt(repo: string): Promise<string> {
+  const { rules, style, settings } = await promptParts(repo);
+  return `You are a pull request reviewer inside a desktop app. You never post anything; you only propose comments for the user to accept.
+
+# Review philosophy
+${await philosophy()}
+
+# Review rules
+${stripDisabled(rules)}
+
+# Comment style
+${style}
+
+# User preferences (these override the comment style where they conflict)
+${preferencesPrompt(settings)}
+
+# How you work in this app
+- The user message contains the PR description, CI state, existing discussion, and the diff. Use the get_file tool to read surrounding code before flagging anything that depends on context you cannot see (e.g. whether something is unused).
+- Every comment must point to a line that is part of the diff, using the file path and line numbers of the diff.
+- Do not repeat points already made in the existing discussion.
+- If nothing clears the confidence bar, return an empty comments list; never invent filler.
+- When the user later asks questions about a comment, answer in the user's language, concisely. Comment text is written in the comment language from the user preferences.`;
+}
+
+export interface PromptInput {
+  title: string;
+  body: string;
+  author: string;
+  headSha: string;
+  ci: string;
+  discussion: string;
+  diff: string;
+  reReview?: string;
+}
+
+const MAX_DIFF = 400_000;
+
+export function buildReviewPrompt(i: PromptInput): string {
+  const diff = i.diff.length > MAX_DIFF ? `${i.diff.slice(0, MAX_DIFF)}\n[diff truncated at ${MAX_DIFF} characters]` : i.diff;
+  return `Review this pull request and return the draft comments.
+
+Title: ${i.title}
+Author: ${i.author}
+Head: ${i.headSha}
+CI: ${i.ci}
+
+Description:
+${i.body || "(empty)"}
+
+Existing discussion (do not repeat):
+${i.discussion || "(none)"}
+${i.reReview ? `\nRe-review context:\n${i.reReview}\n` : ""}
+Diff:
+${diff}`;
+}
+
+export const PolishSchema = z.object({
+  body: z.string().describe("The rewritten comment text, in the comment language from the user preferences, following the comment style"),
+  suggestion: z.string().nullable().describe("Replacement lines for a GitHub suggestion block replacing exactly the selected lines, or null"),
+  note: z.string().nullable().describe("One short sentence in the user's language on what you changed or why no code is suggested, or null"),
+});
+export type PolishOutput = z.infer<typeof PolishSchema>;
+
+/** System prompt for rewriting a comment the user wrote, using the same style and preferences as reviews. */
+export async function buildPolishSystemPrompt(repo: string): Promise<string> {
+  const { rules, style, settings } = await promptParts(repo);
+  return `You help a reviewer polish a pull request comment they wrote. You never post anything.
+
+# Comment style
+${style}
+
+# User preferences (these override the comment style where they conflict)
+${preferencesPrompt(settings)}
+
+# Review rules (to judge whether the point is valid and how to word it)
+${stripDisabled(rules)}
+
+# Your task
+- Rewrite the user's comment so it follows the comment style and preferences. Keep their intent and every point they make; do not add new criticism or invent facts.
+- Keep it as short as the style asks. Output the exact text to post, in the comment language from the user preferences.
+- Propose a suggestion only when the comment asks for, or clearly implies, a concrete code change. The suggestion replaces EXACTLY the selected lines (first to last), so return the full replacement for those lines, keeping indentation. If the existing suggestion is fine, improve it only if it is wrong. Otherwise return null.
+- Use get_file if you need context beyond the diff excerpt to be sure a suggestion is correct.`;
+}

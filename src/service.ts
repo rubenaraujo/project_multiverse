@@ -1,0 +1,131 @@
+import { ask, generateDraft, polishComment, type Progress } from "./ai.js";
+import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, type Draft, type NewComment } from "./drafts.js";
+import { fileDiff, indexDiff } from "./diff.js";
+import { buildReviewPrompt } from "./prompt.js";
+import { currentUser, getChecks, getDiff, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
+
+const running = new Set<string>();
+
+function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  if (running.has(key)) return Promise.reject(new Error("Already running for this PR"));
+  running.add(key);
+  return fn().finally(() => running.delete(key));
+}
+
+export async function loadPr(pr: PrRef) {
+  const [info, diff, checks, threads, draft, me] = await Promise.all([
+    getInfo(pr), getDiff(pr), getChecks(pr), getThreads(pr), loadDraft(prKey(pr)), currentUser(),
+  ]);
+  return { info, diff, checks, threads, draft, me, stale: !!draft && draft.headSha !== info.headRefOid };
+}
+
+function ciSummary(checks: { name: string; state: string }[]): string {
+  if (!checks.length) return "no checks";
+  const bad = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.state.toUpperCase()));
+  return bad.length ? bad.map((c) => `${c.name}: ${c.state}`).join(", ") : "passing";
+}
+
+export function startReview(pr: PrRef, onProgress?: Progress): Promise<Draft> {
+  return once(prKey(pr), async () => {
+    onProgress?.({ type: "status", text: "Loading PR" });
+    const { info, diff, checks, threads, me } = await loadPr(pr);
+    const discussion = [
+      ...info.comments.map((c) => `- ${c.author.login}: ${c.body}`),
+      ...info.reviews.filter((r) => r.body).map((r) => `- ${r.author.login} (${r.state}): ${r.body}`),
+      ...threads.map(
+        (t) => `- thread ${t.isResolved ? "[resolved]" : "[open]"} ${t.path}:${t.line ?? "?"}\n` +
+          t.comments.map((c) => `    ${c.author}: ${c.body}`).join("\n"),
+      ),
+    ].join("\n");
+    const mine = threads.filter((t) => t.comments[0]?.author === me && !t.isResolved);
+    const reReview = mine.length
+      ? `The user left ${mine.length} unresolved thread(s) earlier. Check in the diff whether each was addressed and mention it in the summary.`
+      : undefined;
+    const prompt = buildReviewPrompt({
+      title: info.title, body: info.body, author: info.author.login, headSha: info.headRefOid,
+      ci: ciSummary(checks), discussion, diff, reReview,
+    });
+    onProgress?.({ type: "status", text: "Reviewing" });
+    const { sessionId, output } = await generateDraft(pr, info.headRefOid, prompt, onProgress);
+    const draft = toDraft(prKey(pr), info.headRefOid, sessionId, output, diff);
+    const previous = await loadDraft(prKey(pr));
+    const index = indexDiff(diff);
+    for (const c of previous?.comments.filter((x) => x.manual) ?? []) {
+      c.invalid = checkInline(index, c);
+      draft.comments.push(c);
+    }
+    await saveDraft(draft);
+    return draft;
+  });
+}
+
+export async function addComment(pr: PrRef, input: NewComment): Promise<Draft> {
+  const key = prKey(pr);
+  const [info, diff, existing] = await Promise.all([getInfo(pr), getDiff(pr), loadDraft(key)]);
+  if (existing && existing.headSha !== info.headRefOid) {
+    throw new Error("The PR changed since the review. Re-run the review before adding comments.");
+  }
+  const draft = existing ?? emptyDraft(key, info.headRefOid);
+  addManualComment(draft, input, diff);
+  await saveDraft(draft);
+  return draft;
+}
+
+export async function removeComment(pr: PrRef, id: string): Promise<Draft> {
+  const draft = await loadDraft(prKey(pr));
+  if (!draft) throw new Error("No draft");
+  deleteManualComment(draft, id);
+  await saveDraft(draft);
+  return draft;
+}
+
+export function askQuestion(pr: PrRef, question: string, commentId?: string, onProgress?: Progress): Promise<Draft> {
+  return once(`${prKey(pr)}:ask`, async () => {
+    const draft = await loadDraft(prKey(pr));
+    if (!draft?.sessionId) throw new Error("No AI review for this PR yet; run a review first");
+    const comment = commentId ? draft.comments.find((c) => c.id === commentId) : undefined;
+    if (commentId && !comment) throw new Error(`Unknown comment ${commentId}`);
+    const prompt = comment
+      ? `Question about this proposed comment (${comment.path}:${comment.line}, ${comment.severity}):\n"""\n${comment.body}\n"""\n\n${question}`
+      : question;
+    const now = () => new Date().toISOString();
+    draft.chat.push({ role: "user", content: question, commentId, at: now() });
+    const answer = await ask(pr, draft.headSha, draft.sessionId, prompt, onProgress);
+    draft.chat.push({ role: "assistant", content: answer, commentId, at: now() });
+    await saveDraft(draft);
+    return draft;
+  });
+}
+
+export interface PolishInput {
+  path: string;
+  line: number;
+  startLine?: number | null;
+  side?: "LEFT" | "RIGHT";
+  body: string;
+  suggestion?: string;
+}
+
+/** Rewrites the user's own comment per the rules, and may propose a code suggestion for the selected lines. */
+export async function polish(pr: PrRef, input: PolishInput) {
+  const body = String(input.body ?? "").trim();
+  if (!body) throw new Error("Write a comment first");
+  const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
+  const first = input.startLine && input.startLine < input.line ? input.startLine : input.line;
+  const section = fileDiff(diff, input.path);
+  const prompt = `PR: ${info.title}
+File: ${input.path}
+Selected lines: ${first === input.line ? input.line : `${first}-${input.line}`} (${input.side === "LEFT" ? "old file" : "new file"})
+
+Diff of this file:
+\`\`\`diff
+${section.slice(0, 60_000) || "(file not in the diff)"}
+\`\`\`
+
+The reviewer's comment:
+${body}
+${input.side !== "LEFT" && input.suggestion?.trim() ? `\nTheir suggested replacement for the selected lines:\n${input.suggestion}` : ""}`;
+  const out = await polishComment(pr, info.headRefOid, prompt);
+  // A suggestion replaces lines that stay in the file, so it makes no sense on removed (old-side) lines.
+  return input.side === "LEFT" ? { ...out, suggestion: null } : out;
+}

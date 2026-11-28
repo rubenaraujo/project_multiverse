@@ -1,0 +1,392 @@
+import SwiftUI
+import AppKit
+
+@main
+struct MultiverseApp: App {
+    @State private var store = Store()
+    @State private var settings = SettingsModel()
+    @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
+    @AppStorage("menuBarItem") private var menuBarItem = true
+
+    var body: some Scene {
+        WindowGroup("Multiverse") {
+            RootView()
+                .environment(store)
+                .preferredColorScheme(.dark)
+                .frame(minWidth: 1040, minHeight: 600)
+                .task { delegate.backend = store.backend; delegate.store = store; settings.store = store; await store.boot() }
+        }
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Refresh PRs") { Task { await store.refresh() } }.keyboardShortcut("r")
+                Button("Run Review") { store.reviewSelection() }
+                    .keyboardShortcut(.return, modifiers: .command).disabled(store.selection.isEmpty)
+            }
+            CommandMenu("Review") {
+                Button("Quick Open…") { store.showPalette = true }.keyboardShortcut("k")
+                Button("Next PR") { store.moveSelection(1) }.keyboardShortcut("]")
+                Button("Previous PR") { store.moveSelection(-1) }.keyboardShortcut("[")
+                Button("Approve PR…") { store.approving = true }.keyboardShortcut("a", modifiers: [.command, .option]).disabled(store.selected == nil || store.detail == nil)
+                Divider()
+                Button("Accept All Comments") { Task { await store.acceptAll() } }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                    .disabled(store.draft?.comments.contains { $0.status == "pending" && $0.invalid == nil } != true)
+            }
+            CommandGroup(replacing: .help) {
+                Button("Keyboard Shortcuts") { store.showHelp = true }.keyboardShortcut("/", modifiers: .command)
+            }
+            CommandGroup(after: .sidebar) {
+                ForEach(Array(DetailTab.allCases.enumerated()), id: \.element) { i, t in
+                    Button(t.rawValue) { store.tab = t }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                }
+            }
+        }
+        MenuBarExtra(isInserted: $menuBarItem) {
+            MenuBarList().environment(store)
+        } label: {
+            Label(store.prs.isEmpty ? "Multiverse" : "\(store.prs.count)", systemImage: "arrow.triangle.pull")
+        }
+        Window("Settings", id: "settings") {
+            SettingsView().environment(store).environment(settings).preferredColorScheme(.dark)
+        }
+        .keyboardShortcut(",", modifiers: .command)
+        .defaultSize(width: 1100, height: 760)
+        .windowResizability(.contentMinSize)
+    }
+}
+
+struct MenuBarList: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let top = store.prs.prefix(10)
+        if top.isEmpty { Text(store.loadedPrs ? "Nothing is waiting for you" : "Loading…") }
+        ForEach(Array(top)) { pr in
+            Button("\(pr.repo)#\(pr.number) · \(pr.title)") { open(pr) }
+        }
+        if store.prs.count > top.count { Text("+ \(store.prs.count - top.count) more") }
+        Divider()
+        Button("Open Multiverse") { bringToFront() }
+        Button("Refresh") { Task { await store.refresh() } }
+    }
+
+    private func open(_ pr: PendingPr) {
+        store.selection = [pr.id]
+        bringToFront()
+    }
+
+    private func bringToFront() {
+        NSApp.activate(ignoringOtherApps: true)
+        for w in NSApp.windows where w.canBecomeMain { w.deminiaturize(nil); w.makeKeyAndOrderFront(nil); break }
+    }
+}
+
+final class Delegate: NSObject, NSApplicationDelegate {
+    var backend: Backend?
+    @MainActor var store: Store? {
+        didSet {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+                guard let self, let store = self.store, let w = e.window ?? NSApp.keyWindow, w.sheetParent == nil, w.attachedSheet == nil,
+                      w.identifier?.rawValue.contains("settings") != true,
+                      e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                      !(w.firstResponder is NSText), let k = e.characters, k.count == 1 else { return e }
+                return MainActor.assumeIsolated { store.handleKey(k) } ? nil : e
+            }
+        }
+    }
+    private var monitor: Any?
+    func applicationDidFinishLaunching(_ n: Notification) { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) }
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ n: Notification) { backend?.stop() }
+}
+
+struct RootView: View {
+    @Environment(Store.self) private var store
+    @AppStorage("onboarded") private var onboarded = false
+
+    var body: some View {
+        @Bindable var store = store
+        return ZStack {
+            Theme.background.ignoresSafeArea()
+            if let fatal = store.fatal {
+                StateView(icon: "exclamationmark.triangle", title: "Could not start", message: fatal)
+            } else if let s = store.startup {
+                VStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
+                    Text("Multiverse").font(.title2.weight(.semibold))
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text(s).foregroundStyle(Theme.muted) }
+                }
+            } else {
+                MainView()
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let t = store.toast {
+                Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.danger, lineWidth: 1))
+                    .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let p = store.pendingSend {
+                TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                    let left = max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0)
+                    HStack(spacing: 12) {
+                        ProgressView().controlSize(.small)
+                        Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…").font(.callout.weight(.medium))
+                        Button("Undo") { store.undoSend() }.buttonStyle(PrimaryButton()).keyboardShortcut("z", modifiers: .command)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.warning, lineWidth: 1))
+                }
+                .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .motion(.easeOut(duration: 0.2), value: store.pendingSend)
+        .navigationTitle("")
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .motion(.easeOut(duration: 0.2), value: store.toast)
+        .sheet(isPresented: $store.showPalette) { QuickOpen() }
+        .sheet(isPresented: $store.showHelp) { ShortcutsSheet() }
+        .sheet(isPresented: Binding(get: { !onboarded && store.loadedPrs }, set: { if !$0 { onboarded = true } })) { WelcomeSheet(done: { onboarded = true }) }
+    }
+}
+
+struct StateView: View {
+    let icon: String, title: String, message: String
+    var action: (title: String, run: () -> Void)?
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            Text(title).font(.title3.weight(.semibold))
+            Text(message).foregroundStyle(Theme.muted).multilineTextAlignment(.center).textSelection(.enabled)
+            if let a = action { Button(a.title, action: a.run).buttonStyle(SecondaryButton()).padding(.top, 4) }
+        }
+        .padding(32).frame(maxWidth: 480)
+    }
+}
+
+struct MainView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 420)
+        } detail: {
+            if store.selection.count > 1 {
+                BatchView()
+            } else if store.selected == nil {
+                if let e = store.prsError, store.prs.isEmpty {
+                    VStack(spacing: 12) {
+                        StateView(icon: "wifi.exclamationmark", title: "Could not load pull requests", message: e,
+                                  action: ("Try again", { Task { await store.refresh() } }))
+                        Button("Open Settings") { openWindow(id: "settings") }.buttonStyle(.link)
+                        if let t = store.lastUpdated { Text("Last updated \(t.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.muted) }
+                    }
+                } else {
+                StateView(icon: "tray", title: store.prs.isEmpty ? "No PRs waiting" : "Select a PR",
+                          message: store.prs.isEmpty ? "Nothing is waiting for your review. The list refreshes automatically." : "Pick a pull request from the list, or press ⌘K to search.",
+                          action: store.prs.isEmpty ? ("Refresh now", { Task { await store.refresh() } }) : ("Quick open…", { store.showPalette = true }))
+                }
+            } else {
+                // Gives the detail exactly the room the window offers, so rigid content can't push the layout wider than the window.
+                GeometryReader { g in
+                    PRDetailView().frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                        .id(store.selectedId).transition(.opacity).animation(.easeOut(duration: 0.15), value: store.selectedId)
+                }
+                .clipped()
+            }
+        }
+        .toolbar {
+            ToolbarItem { AccountBadge() }
+            ToolbarItem {
+                Button { openWindow(id: "settings") } label: { Label("Settings", systemImage: "gearshape") }
+                    .help("Settings (⌘,)")
+            }
+        }
+    }
+}
+
+struct AccountBadge: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    @State private var open = false
+
+    private var ok: Bool { store.auth?.copilot.isAuthenticated == true }
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            if ok, store.avatar != nil {
+                AvatarImage()
+                    .frame(width: 22, height: 22).clipShape(Circle())
+            } else {
+                Image(systemName: ok ? "person.crop.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ok ? Theme.accent : Theme.warning)
+            }
+        }
+        .help(ok ? "Signed in as \(store.auth?.copilot.login ?? "")" : "Copilot is not signed in")
+        .accessibilityLabel(ok ? "Account: \(store.auth?.copilot.login ?? "")" : "Copilot not signed in")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                if ok {
+                    HStack(spacing: 10) {
+                        if store.avatar != nil {
+                            AvatarImage()
+                                .frame(width: 36, height: 36).clipShape(Circle())
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.auth?.copilot.login ?? "").font(.headline)
+                            Text(store.auth?.host ?? "").font(.caption).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    Label("Copilot connected", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent).font(.callout)
+                } else {
+                    Label(store.auth == nil ? "Checking…" : "Copilot not signed in", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.warning)
+                    Button("How to sign in") { open = false; openWindow(id: "settings") }.buttonStyle(SecondaryButton())
+                }
+            }
+            .padding(14).frame(minWidth: 220, alignment: .leading)
+        }
+    }
+}
+
+struct AvatarImage: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        if let img = store.avatar { Image(nsImage: img).resizable().scaledToFill() } else { Color.gray.opacity(0.3) }
+    }
+}
+
+/// ⌘K: type to find any PR and jump to it.
+struct QuickOpen: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var highlighted = 0
+    @FocusState private var focused: Bool
+
+    private var results: [PendingPr] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let all = store.allPrs
+        guard !q.isEmpty else { return Array(all.prefix(30)) }
+        return all.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.author.localizedCaseInsensitiveContains(q)
+            || $0.repo.localizedCaseInsensitiveContains(q) || "#\($0.number)".contains(q) || "\($0.number)" == q }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
+                TextField("Search pull requests by title, repo, author or number", text: $query).textFieldStyle(.plain)
+                    .focused($focused).onSubmit(open).accessibilityLabel("Search pull requests")
+                    .onChange(of: query) { highlighted = 0 }
+                    .onKeyPress(.downArrow) { highlighted = min(highlighted + 1, max(results.count - 1, 0)); return .handled }
+                    .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
+                    .onKeyPress(.escape) { dismiss(); return .handled }
+            }
+            .padding(14)
+            Divider().overlay(Theme.border)
+            if results.isEmpty {
+                Text("No matching pull requests").foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(results.enumerated()), id: \.element.id) { i, pr in
+                                Button { choose(pr) } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(pr.title).font(.callout.weight(.medium)).lineLimit(1)
+                                        Text("\(pr.repo) #\(pr.number) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 7)
+                                    .background(i == highlighted ? Theme.raised : .clear).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain).id(i)
+                            }
+                        }
+                    }
+                    .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
+                }
+            }
+        }
+        .frame(width: 560, height: 380).background(Theme.surface)
+        .onAppear { focused = true }
+    }
+
+    private func open() { if results.indices.contains(highlighted) { choose(results[highlighted]) } }
+    private func choose(_ pr: PendingPr) {
+        store.selection = [pr.id]
+        if !store.prs.contains(where: { $0.id == pr.id }) { store.showAll = true }
+        dismiss()
+    }
+}
+
+
+struct WelcomeSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    let done: () -> Void
+
+    private let points: [(icon: String, title: String, text: String)] = [
+        ("tray.full", "Needs attention", "PRs waiting on you: requested, assigned, or where the author answered your comments."),
+        ("sparkles", "AI review, you decide", "Run a review, accept or drop each comment, then submit. You can also approve without AI (⇧A)."),
+        ("paperplane", "Undo before sending", "Submits wait a few seconds so you can undo (⌘Z). For testing, turn on dry run in Settings → Posting."),
+        ("keyboard", "Built for the keyboard", "n / p switch PR, 1–4 switch tab, ? lists every shortcut."),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Welcome to Multiverse").font(.title2.weight(.semibold))
+            ForEach(points, id: \.title) { p in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: p.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 28).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.title).font(.headline)
+                        Text(p.text).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if let login = store.auth?.copilot.login { Text("Copilot signed in as \(login)").font(.callout).foregroundStyle(Theme.muted) }
+            else { Text("Copilot is not signed in yet. Open the account menu in the toolbar.").font(.callout).foregroundStyle(Theme.warning) }
+            HStack {
+                Button("Open Settings") { openWindow(id: "settings"); done() }.buttonStyle(SecondaryButton())
+                Spacer()
+                Button("Get started", action: done).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28).frame(width: 520).background(Theme.background)
+    }
+}
+
+struct ShortcutsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    private let groups: [(String, [(String, String)])] = [
+        ("Anywhere", [("n / p", "Next / previous PR"), ("1–4", "Review, Diff, Ask AI, Submit"), ("/  or  ⌘K", "Quick open"), ("⇧A", "Approve without AI review"), ("⌘R", "Refresh PRs"), ("⌘↩", "Run review"), ("?", "This help")]),
+        ("Review tab", [("j / k", "Next / previous comment"), ("a", "Accept comment, then move on"), ("d", "Drop comment, then move on"), ("o", "Open comment in the diff"), ("⇧⌘A", "Accept all")]),
+        ("Diff tab", [("j / k", "Next / previous file (file list focused)"), ("v", "Mark file as viewed"), ("u", "Next unviewed file"), ("⌥↑ / ⌥↓", "Previous / next file"), ("⌘F", "Find in file")]),
+    ]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Keyboard shortcuts").font(.title3.weight(.semibold))
+            ForEach(groups, id: \.0) { g in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(g.0).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    ForEach(g.1, id: \.0) { k in
+                        HStack { Text(k.0).font(Theme.mono).frame(width: 110, alignment: .leading); Text(k.1) }
+                    }
+                }
+            }
+            Text("Single keys are ignored while you type in a text field.").font(.caption).foregroundStyle(Theme.muted)
+            HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(SecondaryButton()).keyboardShortcut(.cancelAction) }
+        }
+        .padding(22).frame(width: 440).background(Theme.background)
+    }
+}

@@ -1,0 +1,102 @@
+# Multiverse
+
+Local app that wraps the code-review skill: live pending PRs, AI-drafted comments, follow-up questions, diff view, review submission, and editing of the review rules. Backend in Node/TypeScript using the GitHub Copilot SDK; native macOS SwiftUI app on top (`mac/`).
+
+## Run
+
+```bash
+npm install
+npm start            # http://127.0.0.1:4317
+npm test && npm run typecheck
+```
+
+Needs Node 20+, `gh` logged in to your GitHub host (with `read:org` for team requests), `jq`, and a Copilot login. The SDK uses its own bundled runtime.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `ALLOW_POSTING` | on | Posting is on by default. Set to `0` to start in dry-run mode, where submit only shows the payload (also togglable in Settings → Posting). |
+| `GH_HOST` | first host `gh` is signed in to | GitHub host (also selectable in Settings → Account) |
+| `REVIEW_MODEL` | `auto` | Copilot model |
+| `PORT`, `POLL_MS` | `4317`, `120000` | Server port, pending-PR refresh interval |
+| `PR_REVIEW_DATA` | `~/.multiverse` | Drafts and session workdirs |
+| `SKILL_DIR` | `./skill` | Where the rules markdown lives |
+| `PR_REVIEW_USE_ENV_CLI` | unset | Set to `1` to honour `COPILOT_CLI_PATH`; by default it is ignored because an old CLI breaks the SDK handshake |
+
+## How it works
+
+- `skill/` is an independent copy of the `code-review` skill. The app builds the model's system prompt from its Review Philosophy (`SKILL.md`), `references/review-rules.md`, and `references/comment-style.md`; editing them in the Rules tab affects the next review. The other skill files (`draft-format.md`, `re-review.md`, `finding-prs.md`) describe the CLI workflow and are not used in the prompt, except `scripts/pending-reviews.sh`, which lists pending PRs.
+- Deterministic work (PR list, diff, threads, CI, posting) never goes through the model. The model returns structured JSON (zod schema); comments pointing to lines outside the diff are flagged and sent in the review body instead of inline.
+- One Copilot session per PR draft, so follow-up questions keep context; sessions resume after a restart. The model can only read files at the PR head (`get_file` tool); shell and edit tools are disabled.
+- Posting re-checks the head SHA and sends one review with all accepted comments, as the skill does.
+- The server listens on 127.0.0.1 only and rejects foreign `Host`/`Origin` headers.
+
+## Tests
+
+```bash
+npm run test:all     # typecheck + backend + Swift
+npm test             # backend only (node:test)
+npm run test:swift   # SwiftUI app logic (swift-testing, ./mac/test.sh)
+npm run test:smoke   # launches the packaged app (posting off, temp data) and checks backend + window; closes any running Multiverse
+```
+
+Nothing touches GitHub or your data: backend tests run against a temporary data dir and a fake `gh` on the PATH (`test/helpers.ts`), and `server.test.ts` starts the real HTTP server on a free port. Swift tests cover the diff parser, split pairing, models and JSON decoding, syntax highlighting and the sidebar logic of the store. `mac/test.sh` also works with only the Command Line Tools (no Xcode). The smoke test needs `./mac/make-app.sh` first and an unlocked screen. The SwiftUI views themselves are not tested in detail.
+
+## Layout
+
+`src/` core (gh, prs, diff, rules, prompt, drafts, ai, submit, service, server), `mac/` SwiftUI app, `test/` unit tests, `PLAN.md` design.
+
+## Not done yet
+
+Native packaging. Sorting by diff size (size isn't in the list data). Real posting is untested (only dry run was exercised) and should first be tried on a throwaway PR.
+
+## Native macOS app (SwiftUI, dark)
+
+`mac/` is a SwiftUI app (no Xcode needed, only Command Line Tools). It starts the Node backend itself and stops it on quit.
+
+```bash
+cd mac && ./make-app.sh && open Multiverse.app
+```
+
+- Sidebar with live pending PRs grouped by repository (multi-select, per-PR status: reviewing / queued / review ready / outdated).
+- Review one, the selected, those without a review, or all (up to "Parallel reviews" at a time, set in Settings). You can keep working on another PR meanwhile.
+- Write your own comments: "Add comment" in the Review tab, or hover a diff line and click +. They can cover a block of lines (drag over the line numbers in the diff, or fill "To line"). "Rewrite with AI" rewrites your text following your rules and style and may suggest code. They are accepted by default, validated against the diff, and kept when the AI review is re-run.
+- Review / Diff / Ask AI / Submit tabs. Discard an AI review; "Accept all" comments; existing GitHub threads show in the diff.
+- Sidebar: "Needs me" vs "All involved" scopes, search, filters (hide drafts, unreviewed, author) and sort (repo / latest commit / title).
+- Diff: files grouped by folder, per-file "Viewed" (persisted per head commit) with progress, syntax highlighting, Find in file, Expand all context.
+- Review tab: filter by severity/status, group by file.
+- Account: avatar and popover top-right; Settings → Account shows Copilot/gh login state and how to sign in.
+- Notification when a background review finishes (if the app is inactive or the PR isn't selected).
+- "Later" menu (PR header and right-click in the sidebar): mark a PR as seen or snooze it (1 hour, tomorrow, a week). It returns to Needs attention when it changes (new commits or a new author reply) or the snooze ends. Seen/snoozed state survives restarts.
+- Menu bar item with the number of PRs needing attention and the first ten (Settings → turn it off).
+- Split diff: drag over a half's line numbers to comment a block, like in unified mode.
+- Shortcuts: ⌘R refresh, ⌘↩ run review, ⌘1–4 tab, ⌘, Settings, ⌘K quick open, ⌘[ / ⌘] prev/next PR, ⌘⇧A accept all, ⌘F find in file, ⌥↑/⌥↓ prev/next file, j/k move, v toggle viewed.
+- Keep `Multiverse.app` inside this project (it locates the backend by walking up), or set `PR_REVIEW_HOME`.
+- Posting is on by default; set `ALLOW_POSTING=0` (or turn it off in Settings → Posting) for a dry run.
+
+### Settings (⌘,)
+
+Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh interval; review rules (toggle, edit, add, delete per rule or area, stored in `skill/references/review-rules.md`, switched-off rules are written as `- [ ] ...` and never sent to the model); strictness, tone, length, language, max comments and your own instructions; AI model; and whether posting is allowed. Stored in `~/.multiverse/settings.json`.
+
+**Host, sources and profiles.** Nothing is tied to one company or account:
+- *Account*: pick the GitHub host (automatic, any host `gh` is signed in to, or custom). A warning shows when Copilot is signed in to a different host.
+- *PR sources*: which PRs count as waiting for you (review requested, my teams, assignee, reviewed before), drafts, hide-if-already-reviewed, organizations, extra GitHub search qualifiers, result limit and a Test button.
+- *Profiles*: per-repository glob (e.g. `acme/api-*`) overrides of strictness, tone, length, language, max comments, suggestion blocks and model, extra instructions, and optionally their own review rules (picked in the Review rules scope menu).
+- *Import / Export*: XML with settings, sources, profiles and rules. The host and the posting permission are never exported or imported.
+- The skill texts use `{{host}}` and `{{user}}` placeholders, filled in when prompts are built.
+
+### PR cards, multi-host and submit safety
+- PR cards show size (+/−, files), CI state and approvals. Sort by Priority, Waiting longest or Smallest diff.
+- Settings → Account → "More hosts" searches several GitHub hosts at once (each needs `gh auth login`). PRs carry their host; drafts on extra hosts are keyed `host/owner/repo#n`.
+- Accepted comments become **Posted** after a real submit and are never sent twice. The sidebar shows "N to submit" / "Submitted".
+- The Submit tab warns before posting (approve with blockers, request changes without blockers, undecided comments, stale draft).
+- Click a comment's `path:line` to jump to and highlight the diff line; "Show in review" in the diff jumps back.
+- Approve or comment without an AI review: the **Approve** button in the PR header, or the Submit tab, which works without a draft. Once you submit for real, the PR leaves "Needs attention" until new commits arrive or the author answers you again.
+- **Author replied**: a PR also needs your attention when its author has dealt with **all** your open review threads (answered each one or resolved it) and you have not replied or submitted a review since. One thread still unanswered keeps the badge away, even without new commits. It shows an "Author replied" badge and notifies once per new reply. Needs "PRs I reviewed before" enabled in PR sources.
+- "Ready to merge" chip: approved, checks passing and no conflicts (GitHub `mergeStateStatus` is `CLEAN`). Conflicts and "behind base" are flagged too.
+- Single-key shortcuts (ignored while typing): `n`/`p` next/previous PR, `1`–`4` tabs, `/` quick open, `⇧A` approve, `?` help. In Review: `j`/`k` move between comments, `a` accept, `d` drop, `o` open in the diff.
+- Diff: unified or side-by-side layout (toggle in the file header) and a minimap with changes, comments and the visible area; click it to jump.
+- Alerts (Settings → Pull requests): red count on the Dock icon and a notification when a new PR needs your attention. macOS must allow notifications and "Badge app icon" for Multiverse.
+- Safety and feedback: real review submits (not approvals) wait a few seconds with an **Undo** (⌘Z; Settings → Posting, 0–10 s), posting is on by default (a banner shows only in dry-run mode, which Settings → Posting turns on for testing), and reviews show progress (step, files read, elapsed) with **Cancel**.
+- The sidebar remembers filters, sort, tab and selection; groups by Priority ("Ready to approve" for green, mergeable PRs you have not approved, then "Requested of you", "Author replied", …); has compact rows and an "Updated … ago" footer. Errors offer "Try again".
+- Diff: changed words are highlighted inside modified lines, the file filter also searches code, `u` jumps to the next unviewed file and "Hide viewed" tidies the list. Drag-to-comment works in unified layout only.
+- Settings have a search box; a welcome sheet appears on first launch; animations respect macOS Reduce Motion.
