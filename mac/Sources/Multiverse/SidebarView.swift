@@ -349,10 +349,10 @@ private struct GitHubTabsScope: View {
 
     var body: some View {
         Picker("Show", selection: $showAll) {
-            Text("Needs attention\u{2003}\u{2002}").tag(false)
-            Text("All involved\u{2003}\u{2002}").tag(true)
+            Text("Needs attention\u{2003}\u{2003}").tag(false)
+            Text("All involved\u{2003}\u{2003}").tag(true)
         }
-        .pickerStyle(.segmented).labelsHidden()
+        .pickerStyle(.segmented).labelsHidden().tint(.gray)
         .accessibilityValue(showAll ? "\(all) pull requests" : "\(attention) need attention")
         .overlay {
             HStack(spacing: 0) {

@@ -24,7 +24,7 @@ struct ReviewView: View {
             Picker("Show", selection: $severity) {
                 Text("All").tag("all"); Text("Blockers").tag("blocker"); Text("Optional").tag("optional"); Text("Pending").tag("pending")
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Filter comments")
+            .pickerStyle(.segmented).labelsHidden().fixedSize().tint(.gray).accessibilityLabel("Filter comments")
             Toggle("Group by file", isOn: $byFile).toggleStyle(.checkbox).font(.callout)
             Spacer()
             Text("\(filtered.count) of \(store.draft?.comments.count ?? 0)").font(.caption).foregroundStyle(Theme.muted)

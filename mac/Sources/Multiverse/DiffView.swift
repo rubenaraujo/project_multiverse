@@ -335,7 +335,7 @@ private struct FileDiff: View {
                     Image(systemName: "rectangle.grid.1x2").tag(false).help("Unified")
                     Image(systemName: "rectangle.split.2x1").tag(true).help("Side by side")
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Diff layout")
+                .pickerStyle(.segmented).labelsHidden().fixedSize().tint(.gray).accessibilityLabel("Diff layout")
                 Adaptive(compact: toolbarW < 780) { HStack(spacing: 8) {
                 if canExpand {
                     Button { Task { await toggleExpand() } } label: {
