@@ -71,6 +71,7 @@ struct SidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .tint(Color(nsColor: .systemBlue).opacity(0.35))
             .onKeyPress("j") { store.moveSelection(1); return .handled }
             .onKeyPress("k") { store.moveSelection(-1); return .handled }
             .contextMenu(forSelectionType: String.self) { ids in
