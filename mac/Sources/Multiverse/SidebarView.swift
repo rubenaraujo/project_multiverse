@@ -57,7 +57,7 @@ struct SidebarView: View {
                     Section(isExpanded: Binding(get: { !collapsed.contains(group.id) },
                                                 set: { if $0 { collapsed.remove(group.id) } else { collapsed.insert(group.id) } })) {
                         ForEach(group.prs) { pr in
-                            PRRow(pr: pr, compact: compact).environment(\.rowSelected, store.selection.contains(pr.id)).tag(pr.id)
+                            PRRow(pr: pr, compact: compact).tag(pr.id)
                         }
                     } header: {
                         if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
@@ -196,7 +196,8 @@ private struct RepoHeader: View {
 
 struct PRRow: View {
     @Environment(Store.self) private var store
-    @Environment(\.rowSelected) private var selected
+    @Environment(\.backgroundProminence) private var prominence
+    private var selected: Bool { prominence == .increased }
     let pr: PendingPr
     var compact = false
 
@@ -280,7 +281,8 @@ struct Avatar: View {
 
 /// Size, CI and approvals at a glance, so PRs can be told apart without opening them.
 private struct PRMeta: View {
-    @Environment(\.rowSelected) private var selected
+    @Environment(\.backgroundProminence) private var prominence
+    private var selected: Bool { prominence == .increased }
     let pr: PendingPr
     private func tint(_ c: Color) -> Color { selected ? .white.opacity(0.9) : c }
     /// With a status label the line is full, so the file count is dropped instead of truncating everything.
@@ -347,11 +349,30 @@ private struct GitHubTabsScope: View {
 
     var body: some View {
         Picker("Show", selection: $showAll) {
-            Text("Needs attention").tag(false)
-            Text("All involved").tag(true)
+            Text("Needs attention\u{2003}\u{2002}").tag(false)
+            Text("All involved\u{2003}\u{2002}").tag(true)
         }
         .pickerStyle(.segmented).labelsHidden()
         .accessibilityValue(showAll ? "\(all) pull requests" : "\(attention) need attention")
+        .overlay {
+            HStack(spacing: 0) {
+                CountBadge(n: attention)
+                CountBadge(n: all)
+            }
+            .padding(.horizontal, Space.xs).allowsHitTesting(false).accessibilityHidden(true)
+        }
         .padding(.horizontal, Space.m).padding(.bottom, Space.s)
+    }
+}
+
+/// Small count pinned to the trailing edge of a segment, so it reads as a counter and not as part of the label.
+private struct CountBadge: View {
+    let n: Int
+    var body: some View {
+        Text("\(n)").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(.black.opacity(0.28), in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 4)
     }
 }

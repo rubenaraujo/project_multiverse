@@ -99,14 +99,9 @@ struct BrandImage: View {
     }
 }
 
-private struct RowSelectedKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    /// True inside a selected sidebar row, where the accent-coloured highlight needs light text.
-    var rowSelected: Bool { get { self[RowSelectedKey.self] } set { self[RowSelectedKey.self] = newValue } }
-}
-
 struct Badge: View {
-    @Environment(\.rowSelected) private var selected
+    @Environment(\.backgroundProminence) private var prominence
+    private var selected: Bool { prominence == .increased }
     let text: String
     let color: Color
     var icon: String? = nil
