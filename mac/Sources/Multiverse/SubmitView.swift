@@ -18,10 +18,9 @@ struct SubmitView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Button { store.tab = .review } label: { Label("Back to comments", systemImage: "arrow.left") }
-                            .buttonStyle(.plain).foregroundStyle(Theme.info)
+                        Text("Submit review").font(.title3.weight(.semibold))
                         Spacer()
-                        Text("Step 2 of 2 · Choose the verdict and post").font(.caption).foregroundStyle(Theme.muted)
+                        Button("Close") { store.submitting = false }.keyboardShortcut(.cancelAction)
                     }
                     Card {
                         VStack(alignment: .leading, spacing: 6) {

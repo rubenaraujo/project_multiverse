@@ -21,7 +21,6 @@ struct PRDetailView: View {
                     case .review: ReviewView()
                     case .diff: DiffView()
                     case .chat: ChatView()
-                    case .submit: SubmitView()
                     case .timeline: PrTimelineView()
                     case .walkthrough: PrWalkthroughView()
                     }
@@ -29,5 +28,6 @@ struct PRDetailView: View {
             }
         }
         .background(Theme.background)
+        .sheet(isPresented: $store.submitting) { SubmitView().frame(minWidth: 720, idealWidth: 760, minHeight: 600, idealHeight: 720) }
     }
 }

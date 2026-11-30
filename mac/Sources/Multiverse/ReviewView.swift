@@ -77,7 +77,7 @@ struct ReviewView: View {
                             Text("Run one to get comments you can accept, edit or drop.").font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Button("Skip AI and go to Submit") { store.tab = .submit }.buttonStyle(.bordered)
+                        Button("Skip AI and submit") { store.submitting = true }.buttonStyle(.bordered)
                     }
                     .padding(12).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
@@ -147,8 +147,8 @@ private struct SubmitBar: View {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
                         .buttonStyle(.bordered).tint(Theme.accent)
                 }
-                Button { store.tab = .submit } label: { Label("Continue to Submit", systemImage: "arrow.right") }
-                    .buttonStyle(.borderedProminent).help("Step 2: choose the verdict and post the review")
+                Button { store.submitting = true } label: { Label("Submit review", systemImage: "paperplane") }
+                    .buttonStyle(.borderedProminent).help("Choose the verdict and post the review")
             }
             .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.surface)
         }

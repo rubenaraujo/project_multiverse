@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.7.0]
+
+- Submit is no longer a tab. "Submit review" is a button in the PR header (with the number of accepted comments) and opens the verdict and posting screen as a sheet, from any tab.
+- Tabs are now ordered by how you work: Review, Walkthrough, Diff, Ask AI, Timeline. Shortcuts are ⌘1–5.
+
 ## [1.6.2]
 
 - The Walkthrough tab is no longer restored on launch or kept when you pick another PR; PRs open on Review.

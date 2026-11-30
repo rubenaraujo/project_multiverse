@@ -9,7 +9,8 @@ struct Header: View {
     /// One obvious next step: run the review, then continue to submit.
     @ViewBuilder private func primaryAction(_ pr: PendingPr) -> some View {
         let phase = store.state(pr.id).phase
-        let accepted = store.draft?.comments.contains { $0.status == "accepted" } == true
+        let acceptedCount = store.draft?.comments.filter { $0.status == "accepted" }.count ?? 0
+        let accepted = acceptedCount > 0
         let rerunLabel = store.draft == nil ? "Run review" : "Re-run review"
         if phase == .running {
             Button {} label: { HStack { ProgressView().controlSize(.small); Text("Reviewing…") } }
@@ -19,17 +20,14 @@ struct Header: View {
                 .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
                 .buttonStyle(.borderedProminent).disabled(store.detail == nil).help("The review found nothing to fix")
-        } else if accepted && store.tab != .submit {
-            Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
-            Button { store.tab = .submit } label: { Label("Continue to Submit", systemImage: "arrow.right") }
-                .buttonStyle(.borderedProminent).help("Choose the verdict and post (4)")
         } else {
             Button { store.startNow(pr) } label: {
                 phase == .queued ? Label("Queued · start now", systemImage: "clock") : Label(rerunLabel, systemImage: "sparkles")
             }
-            .prominent(store.draft == nil || phase == .queued).tint(Color(nsColor: .systemBlue))
+            .prominent((store.draft == nil && !accepted) || phase == .queued).tint(Color(nsColor: .systemBlue))
             .disabled(store.detail == nil).help("⌘↩")
+            Button { store.submitting = true } label: { Label(accepted ? "Submit review · \(acceptedCount)" : "Submit review", systemImage: "paperplane") }
+                .prominent(accepted && phase != .queued).help("Choose the verdict and post")
         }
     }
 

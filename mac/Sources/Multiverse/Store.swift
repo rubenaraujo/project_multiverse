@@ -3,14 +3,13 @@ import Observation
 import UserNotifications
 
 enum DetailTab: String, CaseIterable, Identifiable {
-    case timeline = "Timeline", walkthrough = "Walkthrough", review = "Review", diff = "Diff", chat = "Ask AI", submit = "Submit"
+    case review = "Review", walkthrough = "Walkthrough", diff = "Diff", chat = "Ask AI", timeline = "Timeline"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .review: "text.bubble"
         case .diff: "plus.forwardslash.minus"
         case .chat: "sparkles"
-        case .submit: "paperplane"
         case .timeline: "clock"
         case .walkthrough: "map"
         }
@@ -89,6 +88,8 @@ final class Store {
     var showPalette = false
     var showHelp = false
     var approving = false
+    /// The Submit sheet: choose the verdict and post. Not a tab, because it only gathers what the tabs decided.
+    var submitting = false
     /// Where to scroll to when the diff opens from a comment, and the comment to show when going back from the diff.
     var focusLine: JumpTarget?
     var focusComment: String?
@@ -160,6 +161,7 @@ final class Store {
             let before = oldValue.count == 1 ? oldValue.first : nil
             if selectionRestored { Self.ud.set(selectedId, forKey: "ui.selected") }
             if before != selectedId {
+                submitting = false
                 if tab == .walkthrough { tab = .review }
                 Task { await loadSelected() }
             }

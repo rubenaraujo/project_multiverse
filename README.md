@@ -96,7 +96,7 @@ Notarization (needs an Apple Developer ID), universal (Intel) builds, auto-updat
 - "Later" menu (PR header and right-click in the sidebar): mark a PR as seen or snooze it (1 hour, tomorrow, a week). It returns to Needs attention when it changes (new commits or a new author reply) or the snooze ends. Seen/snoozed state survives restarts.
 - Menu bar item with the number of PRs needing attention and the first ten (Settings → turn it off).
 - Split diff: drag over a half's line numbers to comment a block, like in unified mode.
-- Shortcuts: ⌘R refresh, ⌘↩ run review, ⌘1–6 tab (Timeline, Walkthrough, Review, Diff, Ask AI, Submit), ⌘, Settings, ⌘K quick open, ⌘[ / ⌘] prev/next PR, ⌘⇧A accept all, ⌘F find in file, ⌥↑/⌥↓ prev/next file, j/k move, v toggle viewed.
+- Shortcuts: ⌘R refresh, ⌘↩ run review, ⌘1–5 tab (Review, Walkthrough, Diff, Ask AI, Timeline), ⌘, Settings, ⌘K quick open, ⌘[ / ⌘] prev/next PR, ⌘⇧A accept all, ⌘F find in file, ⌥↑/⌥↓ prev/next file, j/k move, v toggle viewed.
 - A dev build must stay inside this project (it locates the backend by walking up) or use `PR_REVIEW_HOME`; the release build embeds the backend.
 - Posting is on by default; set `ALLOW_POSTING=0` (or turn it off in Settings → Posting) for a dry run.
 
