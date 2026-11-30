@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.13.1]
+
+- Logo in the README.
+
 ## [1.13.0]
 
 - Account popover has a "Log out" button (signs the Copilot account out).

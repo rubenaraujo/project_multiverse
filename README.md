@@ -1,4 +1,6 @@
-# Multiverse
+<p align="center"><img src="docs/logo.png" alt="Multiverse" width="128"></p>
+
+<h1 align="center">Multiverse</h1>
 
 Local app that wraps the code-review skill: live pending PRs, AI-drafted comments, a guided walkthrough of each PR, follow-up questions, diff view, a timeline, review submission, and editing of the review rules. Backend in Node/TypeScript using the GitHub Copilot SDK; native macOS SwiftUI app on top (`mac/`).
 
