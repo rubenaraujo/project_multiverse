@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.4.0]
+
+- When no PR is waiting for you, the right panel now shows a summary (open PRs, approved by you, ready to merge, CI failing) and a "Waiting on others" list; clicking a row opens the PR.
+
 ## [1.3.1]
 
 - Fix: section headings in the Review tab (Open threads, Skimmed, Resolved threads, the other-reviewers switch) lined up with the card edge instead of the text inside the cards.

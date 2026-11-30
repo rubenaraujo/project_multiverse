@@ -1,0 +1,74 @@
+import SwiftUI
+
+/// Shown on the right when nothing is waiting: where the PRs you are involved in stand, so the screen is never a dead end.
+struct HomeView: View {
+    @Environment(Store.self) private var store
+
+    private var waiting: [PendingPr] { store.others }
+    private var ready: Int { waiting.filter(\.readyToMerge).count }
+    private var failing: Int { waiting.filter { $0.ci?.uppercased() == "FAILURE" }.count }
+    private var approved: Int { waiting.filter { $0.myReview?.uppercased() == "APPROVED" }.count }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("All caught up", systemImage: "checkmark.seal.fill").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text("Nothing is waiting for your review. The list refreshes automatically.").foregroundStyle(Theme.muted)
+                }
+                if !waiting.isEmpty {
+                    HStack(spacing: 10) {
+                        stat(waiting.count, "Open PRs", Theme.info)
+                        stat(approved, "approved by you", Theme.accent)
+                        stat(ready, "ready to merge", Theme.accent)
+                        stat(failing, "CI failing", failing > 0 ? Theme.danger : Theme.muted)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Waiting on others").font(.headline)
+                        Text("Pull requests you are involved in, where the next move is not yours.").font(.callout).foregroundStyle(Theme.muted)
+                        VStack(spacing: 0) {
+                            ForEach(Array(waiting.enumerated()), id: \.element.id) { i, pr in
+                                if i > 0 { Divider().overlay(Theme.border) }
+                                row(pr)
+                            }
+                        }
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+                    }
+                }
+                HStack {
+                    Button { Task { await store.refresh() } } label: { Label("Refresh now", systemImage: "arrow.clockwise") }.buttonStyle(.bordered)
+                    Button { store.showPalette = true } label: { Label("Quick open…", systemImage: "magnifyingglass") }.buttonStyle(.bordered)
+                }
+            }
+            .padding(28).frame(maxWidth: 720).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func stat(_ n: Int, _ label: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(String(n)).font(.title.weight(.semibold)).foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(Theme.muted)
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+    }
+
+    private func row(_ pr: PendingPr) -> some View {
+        Button { store.selection = [pr.id] } label: {
+            HStack(spacing: 10) {
+                Avatar(name: pr.author, host: pr.host)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pr.title).font(.callout.weight(.medium)).lineLimit(1)
+                    Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if pr.readyToMerge { Badge(text: "Ready to merge", color: Theme.accent, icon: "arrow.triangle.merge") }
+                else if pr.ci?.uppercased() == "FAILURE" { Badge(text: "CI failing", color: Theme.danger, icon: "xmark.circle.fill") }
+                else if let b = pr.myReviewBadge { Badge(text: b.text, color: b.danger ? Theme.danger : Theme.accent, icon: b.danger ? "exclamationmark.circle.fill" : "checkmark.circle.fill") }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

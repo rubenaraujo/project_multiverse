@@ -192,9 +192,8 @@ struct MainView: View {
                         if let t = store.lastUpdated { Text("Last updated \(t.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(Theme.muted) }
                     }
                 } else {
-                StateView(icon: "tray", title: store.prs.isEmpty ? "No PRs waiting" : "Select a PR",
-                          message: store.prs.isEmpty ? "Nothing is waiting for your review. The list refreshes automatically." : "Pick a pull request from the list, or press ⌘K to search.",
-                          action: store.prs.isEmpty ? ("Refresh now", { Task { await store.refresh() } }) : ("Quick open…", { store.showPalette = true }))
+                if store.prs.isEmpty { HomeView() }
+                else { StateView(icon: "tray", title: "Select a PR", message: "Pick a pull request from the list, or press ⌘K to search.", action: ("Quick open…", { store.showPalette = true })) }
                 }
             } else {
                 // Gives the detail exactly the room the window offers, so rigid content can't push the layout wider than the window.
