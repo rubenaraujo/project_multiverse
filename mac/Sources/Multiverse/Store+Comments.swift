@@ -96,7 +96,13 @@ extension Store {
             let r = try await api.submit(pr, event: event, body: body, resolve: resolve, dryRun: dry)
             if !r.dryRun {
                 handled[pr.id] = pr.stateKey
-                setPrs(prs, others: others)
+                let verdict = ["APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED"][event]
+                // The lists only refresh later, so show my verdict now.
+                let mark = { (p: PendingPr) -> PendingPr in
+                    guard p.id == pr.id, let verdict else { return p }
+                    var q = p; q.myReview = verdict; q.myReviewCurrent = true; return q
+                }
+                setPrs(prs.map(mark), others: others.map(mark))
                 await reload(pr); await refreshDrafts()
             }
             return r

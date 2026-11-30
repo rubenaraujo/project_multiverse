@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.5.1]
+
+- Fix: after approving or requesting changes, the PR now shows "You approved" / "You requested changes" straight away instead of looking untouched.
+- Fix: the message box in the Approve dialog loses focus (no blinking cursor) while the approval is being sent.
+
 ## [1.5.0]
 
 - New Timeline tab, the first tab of every PR: when it was opened, commits, reviews, requests, ready/merge events and the current CI, grouped by day. Your own events are highlighted.

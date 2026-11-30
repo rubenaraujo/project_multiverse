@@ -151,6 +151,7 @@ struct ApproveSheet: View {
     @State private var message = ""
     @State private var sending = false
     @State private var note: String?
+    @FocusState private var editing: Bool
 
     var body: some View {
         let live = store.config?.allowPosting == true
@@ -159,8 +160,8 @@ struct ApproveSheet: View {
             Text(pr.title).foregroundStyle(Theme.muted).lineLimit(2)
             if !live { Badge(text: "Dry run (posting disabled)", color: Theme.warning, icon: "lock.fill") }
             Text("Message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $message) .editorField().frame(height: 90)
-                    .disabled(sending).opacity(sending ? 0.5 : 1)
+            TextEditor(text: $message).editorField().frame(height: 90)
+                    .focused($editing).disabled(sending).opacity(sending ? 0.5 : 1)
             if let note { Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(Theme.warning) }
             if sending { SendingStrip(text: "Approving") }
             HStack {
@@ -176,7 +177,7 @@ struct ApproveSheet: View {
     }
 
     private func send(_ live: Bool) async {
-        sending = true; defer { sending = false }
+        sending = true; editing = false; defer { sending = false }
         guard let r = await store.submit(event: "APPROVE", body: message, resolve: [], dry: !live) else { return }
         if r.dryRun { note = "Dry run: nothing was posted. Turn on posting in Settings to approve for real." }
         else { dismiss() }
