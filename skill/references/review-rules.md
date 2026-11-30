@@ -1,6 +1,6 @@
 # Review Rules
 
-The rules `SKILL.md` applies when reviewing a PR. To add a rule, append a bullet under the matching section (or create a new `###` section under Priority Areas). The review workflow in `SKILL.md` needs no changes.
+The rules `SKILL.md` applies when reviewing a PR. Managed from the app's Settings: a bullet starting with `[ ]` is switched off and ignored in reviews. To add a rule by hand, append a bullet under the matching section (or create a new `###` section under Priority Areas).
 
 ## Priority Areas
 

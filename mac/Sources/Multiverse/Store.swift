@@ -246,6 +246,11 @@ final class Store {
            let (data, _) = try? await URLSession.shared.data(from: u) { avatar = NSImage(data: data) }
     }
 
+    func logout() async {
+        do { try await api.logout() } catch { prsError = error.localizedDescription }
+        await loadAuth()
+    }
+
     func reloadAfterSettings() async {
         let previousHost = config?.host
         config = try? await api.config()
@@ -321,7 +326,8 @@ final class Store {
             selectionRestored = true
             if selection.isEmpty, let id = Self.ud.string(forKey: "ui.selected"), showAll ? ids.contains(id) : prs.contains(where: { $0.id == id }) { selection = [id] }
         }
-        if !selection.isSubset(of: ids) { selection = selection.intersection(ids) }
+        let visible = showAll ? ids : Set(prs.map(\.id))
+        if !selection.isSubset(of: visible) { selection = selection.intersection(visible) }
     }
 
     private func listenForever() async {

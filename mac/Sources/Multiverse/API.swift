@@ -114,6 +114,10 @@ final class API: Sendable {
     }
 
     func auth() async throws -> AuthInfo { try await request("GET", "api/auth") }
+    func logout() async throws {
+        struct R: Decodable { let ok: Bool }
+        _ = try await request("POST", "api/auth/logout") as R
+    }
     func models() async throws -> [ModelOption] {
         struct R: Decodable { let models: [ModelOption] }
         return (try await request("GET", "api/models") as R).models

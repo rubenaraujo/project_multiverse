@@ -259,6 +259,7 @@ struct AccountBadge: View {
                         }
                     }
                     Label("Copilot connected", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent).font(.callout)
+                    Button("Log out") { open = false; Task { await store.logout() } }.buttonStyle(.bordered)
                 } else {
                     Label(store.auth == nil ? "Checking…" : "Copilot not signed in", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warning)

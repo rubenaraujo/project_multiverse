@@ -8,7 +8,7 @@ import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveD
 import { isRuleName, readRule, writeRule, RULE_FILES, readRuleSections, writeRuleSections, deleteProfileRules } from "./rules.js";
 import { applyHost, listHosts } from "./hosts.js";
 import { submit, type ReviewEvent } from "./submit.js";
-import { cancelReview, copilotAuth, listModels, stopAi } from "./ai.js";
+import { cancelReview, copilotAuth, copilotLogout, listModels, stopAi } from "./ai.js";
 import { exportXml, importXml } from "./transfer.js";
 import { filterIgnored, loadSettings, sanitizeSources, saveSettings } from "./settings.js";
 import { loadTimeline } from "./timeline.js";
@@ -170,6 +170,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (path === "/api/auth") {
     const [copilot, github, avatarUrl] = await Promise.all([copilotAuth(), currentUser().catch(() => null), currentUserAvatar().catch(() => null)]);
     return json(res, 200, { host: config.host, copilot, github, avatarUrl });
+  }
+  if (path === "/api/auth/logout" && method === "POST") {
+    try { await copilotLogout(); } catch (e) { return json(res, 500, { error: e instanceof Error ? e.message : String(e) }); }
+    return json(res, 200, { ok: true });
   }
   if (path === "/api/models") return json(res, 200, { models: await listModels().catch(() => []) });
   if (path === "/api/rule-sections") {

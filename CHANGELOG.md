@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.13.0]
+
+- Account popover has a "Log out" button (signs the Copilot account out).
+- When the open PR leaves "Needs attention" (for example after you approve it), the app goes to "All caught up" instead of keeping it open.
+
 ## [1.12.2]
 
 - README and the welcome sheet brought up to date: new tabs, Walkthrough, Timeline filters, Check and Rewrite with AI, the writing model and the Submit bar.

@@ -35,6 +35,13 @@ export async function copilotAuth(): Promise<{ isAuthenticated: boolean; login?:
   }
 }
 
+/** Signs the current Copilot account out (removes its stored credentials). */
+export async function copilotLogout(): Promise<void> {
+  const c = getClient();
+  await c.start();
+  await c.rpc.account.logout({});
+}
+
 export async function stopAi() {
   await client?.stop();
   client = undefined;
