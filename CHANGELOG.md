@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.6.2]
+
+- The Walkthrough tab is no longer restored on launch or kept when you pick another PR; PRs open on Review.
+- Walkthrough redesign: coloured risk pills and step markers, green / amber / red decision buttons, a prominent "Generate walkthrough" action, and darker code blocks with a border.
+- The "All caught up" home screen shows a loading state until the PR lists have loaded.
+
 ## [1.6.1]
 
 - Fix: the Walkthrough sometimes failed with "could not back its walkthrough". The AI now reads files with line numbers, citations whose lines are slightly off are moved to where the quoted code really is, and an empty answer is retried once.

@@ -10,6 +10,12 @@ struct HomeView: View {
     private var approved: Int { waiting.filter { $0.myReview?.uppercased() == "APPROVED" }.count }
 
     var body: some View {
+        if store.loadedPrs { content } else {
+            VStack(spacing: 10) { ProgressView(); Text("Loading pull requests…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {

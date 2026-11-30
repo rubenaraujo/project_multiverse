@@ -159,13 +159,16 @@ final class Store {
         didSet {
             let before = oldValue.count == 1 ? oldValue.first : nil
             if selectionRestored { Self.ud.set(selectedId, forKey: "ui.selected") }
-            if before != selectedId { Task { await loadSelected() } }
+            if before != selectedId {
+                if tab == .walkthrough { tab = .review }
+                Task { await loadSelected() }
+            }
         }
     }
     var detail: PrDetail?
     var detailError: String?
     var loadingDetail = false
-    var tab: DetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "ui.tab") ?? "") ?? .review { didSet { UserDefaults.standard.set(tab.rawValue, forKey: "ui.tab") } }
+    var tab: DetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "ui.tab") ?? "").flatMap { $0 == .walkthrough ? nil : $0 } ?? .review { didSet { UserDefaults.standard.set(tab.rawValue, forKey: "ui.tab") } }
     var diffFile: String?
     var walkthroughs: [String: Walkthrough] = [:]
     var walkthroughBusy: Set<String> = []
