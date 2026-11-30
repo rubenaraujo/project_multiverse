@@ -77,7 +77,13 @@ final class Updater {
         let script = """
         while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.3; done
         for i in $(seq 1 40); do lsof -ti tcp:4317 >/dev/null 2>&1 || break; sleep 0.5; done
-        rm -rf "\(target)" && ditto "\(staged.path)/Multiverse.app" "\(target)" && xattr -cr "\(target)"
+        new="\(target).new"; old="\(target).old"
+        rm -rf "$new" "$old"
+        if ditto "\(staged.path)/Multiverse.app" "$new" && xattr -cr "$new" && { [ ! -e "\(target)" ] || mv "\(target)" "$old"; }; then
+          if mv "$new" "\(target)"; then rm -rf "$old"; else rm -rf "$new"; [ -e "$old" ] && mv "$old" "\(target)"; fi
+        else
+          rm -rf "$new"
+        fi
         open "\(target)"
         rm -rf "\(staged.deletingLastPathComponent().path)"
         """
@@ -110,10 +116,11 @@ final class Updater {
         let dmg = dir.appendingPathComponent("Multiverse-\(v).dmg")
         let sumFile = dir.appendingPathComponent("Multiverse-\(v).dmg.sha256")
         guard FileManager.default.fileExists(atPath: dmg.path) else { throw UpdateError("The release has no DMG.") }
-        if let expected = try? String(contentsOf: sumFile, encoding: .utf8).split(separator: " ").first {
-            let actual = try await Self.run("/usr/bin/shasum", ["-a", "256", dmg.path]).split(separator: " ").first
-            guard actual == expected else { throw UpdateError("The download is corrupted (checksum mismatch).") }
+        guard let expected = try? String(contentsOf: sumFile, encoding: .utf8).split(separator: " ").first else {
+            throw UpdateError("The release has no checksum, so the download cannot be verified.")
         }
+        let actual = try await Self.run("/usr/bin/shasum", ["-a", "256", dmg.path]).split(separator: " ").first
+        guard actual == expected else { throw UpdateError("The download is corrupted (checksum mismatch).") }
 
         let mount = dir.appendingPathComponent("mnt")
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)

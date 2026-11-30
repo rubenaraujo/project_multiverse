@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.3]
+
+- Updates: a download without a checksum is now refused, and installing swaps the app through a sibling copy with rollback, so a failed copy no longer leaves you without the app.
+
 ## [1.15.2]
 
 - Fix: editing, accepting or deleting comments no longer loses changes when two things touch the same draft at once (including a slow AI answer to a question). Drafts are saved atomically with a lock.
