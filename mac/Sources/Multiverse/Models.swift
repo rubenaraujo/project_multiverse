@@ -283,3 +283,31 @@ struct PrTimeline: Codable {
     let ci: String?
     let truncated: Bool
 }
+
+struct WalkSnippetLine: Codable, Identifiable {
+    let line: Int, text: String
+    var id: Int { line }
+}
+
+struct WalkClaim: Codable, Identifiable {
+    let text: String, path: String, startLine: Int, endLine: Int, changed: Bool
+    let snippet: [WalkSnippetLine]
+    var id: String { "\(path):\(startLine)-\(endLine)|\(text)" }
+}
+
+struct WalkStep: Codable, Identifiable {
+    let label: String, title: String, risk: String
+    let claims: [WalkClaim]
+    let checks: [String]
+    var id: String { label + title }
+}
+
+struct Walkthrough: Codable {
+    let headSha: String, overview: String
+    let steps: [WalkStep]
+    let uncovered: [String]
+    let dropped: Int
+    var decisions: [String: String]
+}
+
+struct WalkthroughResponse: Codable { let walkthrough: Walkthrough? }

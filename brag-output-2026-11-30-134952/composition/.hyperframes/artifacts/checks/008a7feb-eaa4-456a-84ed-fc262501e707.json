@@ -1,0 +1,681 @@
+{
+  "ok": false,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 8,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "duplicate_media_discovery_risk",
+        "severity": "warning",
+        "message": "Detected 5 matching img entries with the same source/start/duration.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Avoid duplicated media nodes that can be discovered twice during compilation."
+      },
+      {
+        "code": "composition_file_too_large",
+        "severity": "warning",
+        "message": "This HTML composition file has 305 lines. Smaller sub-compositions are easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Split coherent scenes or layers into separate .html files under compositions/, then mount them from the parent with data-composition-src so each file stays small enough to inspect, revise, and validate independently."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 5 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into separate .html files under compositions/ and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"queue-scene\"> is a timeline element that contains nested <h1>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#queue-scene",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"queue-scene\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"reviewing-scene\"> is a timeline element that contains nested <h1>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#reviewing-scene",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"reviewing-scene\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"draft-scene\"> is a timeline element that contains nested <h1>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#draft-scene",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"draft-scene\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"choice-scene\"> is a timeline element that contains nested <h1>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#choice-scene",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"choice-scene\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"outro-scene\"> is a timeline element that contains nested <h1>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#outro-scene",
+        "dataAttributes": {},
+        "sourceFile": "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"outro-scene\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 3,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-select\" is 0.01s but its slot (data-duration) is 0.35s — the slot is shortened to the media length when rendered. Set data-duration to ~0.01s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-width": "1920",
+          "data-height": "1080",
+          "data-fps": "30",
+          "data-motion-blur": "off"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-summary\" is 0.19s but its slot (data-duration) is 0.40s — the slot is shortened to the media length when rendered. Set data-duration to ~0.19s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-width": "1920",
+          "data-height": "1080",
+          "data-fps": "30",
+          "data-motion-blur": "off"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-accept\" is 0.01s but its slot (data-duration) is 0.35s — the slot is shortened to the media length when rendered. Set data-duration to ~0.01s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-width": "1920",
+          "data-height": "1080",
+          "data-fps": "30",
+          "data-motion-blur": "off"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      }
+    ]
+  },
+  "layout": {
+    "ok": false,
+    "errorCount": 8,
+    "warningCount": 0,
+    "infoCount": 2,
+    "findings": [
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 3.333,
+        "selector": "#reviewing-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 188,
+          "top": 500.63,
+          "right": 491,
+          "bottom": 535.63,
+          "width": 303,
+          "height": 35
+        },
+        "text": "Refactor request parser",
+        "fixHint": "Text is 303px x 35px inside 303px x 35px and overflows by up to 30px; widen the text box to at least ~333px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 30
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 188,
+          "y": 500.63,
+          "width": 303,
+          "height": 35
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 5.556,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          3.333,
+          5.556
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 3.333,
+        "selector": "#reviewing-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 184,
+          "top": 620.63,
+          "right": 491,
+          "bottom": 655.63,
+          "width": 307,
+          "height": 35
+        },
+        "text": "Handle empty responses",
+        "fixHint": "Text is 307px x 35px inside 307px x 35px and overflows by up to 43px; widen the text box to at least ~350px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 43
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 184,
+          "y": 620.63,
+          "width": 307,
+          "height": 35
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 5.556,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          3.333,
+          5.556
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 7.778,
+        "selector": "#draft-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 188,
+          "top": 500.63,
+          "right": 491,
+          "bottom": 535.63,
+          "width": 303,
+          "height": 35
+        },
+        "text": "Refactor request parser",
+        "fixHint": "Text is 303px x 35px inside 303px x 35px and overflows by up to 30px; widen the text box to at least ~333px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 30
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 188,
+          "y": 500.63,
+          "width": 303,
+          "height": 35
+        },
+        "firstSeen": 7.778,
+        "lastSeen": 10,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          7.778,
+          10
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 7.778,
+        "selector": "#draft-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 184,
+          "top": 620.63,
+          "right": 491,
+          "bottom": 655.63,
+          "width": 307,
+          "height": 35
+        },
+        "text": "Handle empty responses",
+        "fixHint": "Text is 307px x 35px inside 307px x 35px and overflows by up to 43px; widen the text box to at least ~350px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 43
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 184,
+          "y": 620.63,
+          "width": 307,
+          "height": 35
+        },
+        "firstSeen": 7.778,
+        "lastSeen": 10,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          7.778,
+          10
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 12.222,
+        "selector": "#choice-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 188,
+          "top": 500.63,
+          "right": 491,
+          "bottom": 535.63,
+          "width": 303,
+          "height": 35
+        },
+        "text": "Refactor request parser",
+        "fixHint": "Text is 303px x 35px inside 303px x 35px and overflows by up to 30px; widen the text box to at least ~333px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 30
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 188,
+          "y": 500.63,
+          "width": 303,
+          "height": 35
+        },
+        "firstSeen": 12.222,
+        "lastSeen": 14.444,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          12.222,
+          14.444
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 12.222,
+        "selector": "#choice-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 184,
+          "top": 620.63,
+          "right": 491,
+          "bottom": 655.63,
+          "width": 307,
+          "height": 35
+        },
+        "text": "Handle empty responses",
+        "fixHint": "Text is 307px x 35px inside 307px x 35px and overflows by up to 43px; widen the text box to at least ~350px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 43
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 184,
+          "y": 620.63,
+          "width": 307,
+          "height": 35
+        },
+        "firstSeen": 12.222,
+        "lastSeen": 14.444,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          12.222,
+          14.444
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 16.667,
+        "selector": "#outro-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 188,
+          "top": 500.63,
+          "right": 491,
+          "bottom": 535.63,
+          "width": 303,
+          "height": 35
+        },
+        "text": "Refactor request parser",
+        "fixHint": "Text is 303px x 35px inside 303px x 35px and overflows by up to 30px; widen the text box to at least ~333px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 30
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 188,
+          "y": 500.63,
+          "width": 303,
+          "height": 35
+        },
+        "firstSeen": 16.667,
+        "lastSeen": 18.889,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          16.667,
+          18.889
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "error",
+        "time": 16.667,
+        "selector": "#outro-window > div:nth-of-type(2) > aside:nth-of-type(1) > div:nth-of-type(5) > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 184,
+          "top": 620.63,
+          "right": 491,
+          "bottom": 655.63,
+          "width": 307,
+          "height": 35
+        },
+        "text": "Handle empty responses",
+        "fixHint": "Text is 307px x 35px inside 307px x 35px and overflows by up to 43px; widen the text box to at least ~350px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 43
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 184,
+          "y": 620.63,
+          "width": 307,
+          "height": 35
+        },
+        "firstSeen": 16.667,
+        "lastSeen": 18.889,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          16.667,
+          18.889
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "info",
+        "time": 1.111,
+        "selector": "#queue-row-one > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 188,
+          "top": 500.63,
+          "right": 491,
+          "bottom": 535.63,
+          "width": 303,
+          "height": 35
+        },
+        "text": "Refactor request parser",
+        "fixHint": "Text is 303px x 35px inside 303px x 35px and overflows by up to 30px; widen the text box to at least ~333px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 30
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 188,
+          "y": 500.63,
+          "width": 303,
+          "height": 35
+        },
+        "firstSeen": 1.111,
+        "lastSeen": 1.111,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          1.111
+        ]
+      },
+      {
+        "code": "clipped_text",
+        "severity": "info",
+        "time": 1.111,
+        "selector": "#queue-row-two > div:nth-of-type(1)",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 184,
+          "top": 620.63,
+          "right": 491,
+          "bottom": 655.63,
+          "width": 307,
+          "height": 35
+        },
+        "text": "Handle empty responses",
+        "fixHint": "Text is 307px x 35px inside 307px x 35px and overflows by up to 43px; widen the text box to at least ~350px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 43
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 184,
+          "y": 620.63,
+          "width": 307,
+          "height": 35
+        },
+        "firstSeen": 1.111,
+        "lastSeen": 1.111,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          1.111
+        ]
+      }
+    ],
+    "duration": 20,
+    "samples": [
+      1.111,
+      3.333,
+      5.556,
+      7.778,
+      10,
+      12.222,
+      14.444,
+      16.667,
+      18.889
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 10,
+    "truncated": false,
+    "faceCheck": {
+      "ran": true,
+      "candidates": 0,
+      "faces": 0
+    }
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      1.111,
+      5.556,
+      10,
+      14.444,
+      18.889
+    ],
+    "checked": 114,
+    "passed": 114
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "step": 0.125,
+    "samples": 160
+  },
+  "audio": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": true,
+    "files": [
+      ".hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/frame-00-at-1.1s.png",
+      ".hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/frame-01-at-5.6s.png",
+      ".hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/frame-02-at-10.0s.png",
+      ".hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/frame-03-at-14.4s.png",
+      ".hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/frame-04-at-18.9s.png"
+    ],
+    "times": [
+      1.111,
+      5.556,
+      10,
+      14.444,
+      18.889
+    ],
+    "findingFiles": [
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-00-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-01-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-02-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-03-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-04-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-05-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-06-clipped_text.png",
+      "/Users/CTW00993/Projects/project_multiverse/brag-output-2026-11-30-134952/composition/.hyperframes/artifacts/snapshots/4ac860d6-b811-45f4-8218-7cda653082e3/finding-07-clipped_text.png"
+    ]
+  }
+}

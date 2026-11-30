@@ -1,8 +1,9 @@
-import { ask, generateDraft, polishComment, suggestThreadReply, type Progress } from "./ai.js";
+import { ask, generateDraft, generateWalkthrough, polishComment, suggestThreadReply, type Progress } from "./ai.js";
 import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
-import { currentUser, getChecks, getDiff, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
+import { currentUser, getChecks, getDiff, getFile, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
+import { loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, type Decision, type Walkthrough } from "./walkthrough.js";
 
 const running = new Set<string>();
 
@@ -149,4 +150,51 @@ ${convo}
 
 Write the reviewer's next reply.`;
   return suggestThreadReply(pr, info.headRefOid, prompt);
+}
+
+export async function getWalkthrough(pr: PrRef): Promise<Walkthrough | null> {
+  return loadWalkthrough(prKey(pr), (await getInfo(pr)).headRefOid);
+}
+
+/** Asks the AI for the walkthrough, then checks every cited line against the real files before keeping it. */
+export function startWalkthrough(pr: PrRef, onProgress?: Progress): Promise<Walkthrough> {
+  return once(`${prKey(pr)}:walkthrough`, async () => {
+    onProgress?.({ type: "status", text: "Loading PR" });
+    const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
+    const index = indexDiff(diff);
+    const prompt = `Prepare the walkthrough of this pull request.
+
+Title: ${info.title}
+Author: ${info.author.login}
+Head: ${info.headRefOid}
+
+Description:
+${info.body || "(empty)"}
+
+Changed files:
+${[...index.keys()].join("\n")}
+
+Diff:
+${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`;
+    onProgress?.({ type: "status", text: "Writing the walkthrough" });
+    const out = await generateWalkthrough(pr, info.headRefOid, prompt, onProgress);
+    onProgress?.({ type: "status", text: "Checking the references" });
+    const paths = [...new Set(out.steps.flatMap((s) => s.claims.map((c) => c.path)))];
+    const files = new Map<string, string[]>();
+    await Promise.all(paths.map(async (p) => {
+      try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); } catch { /* a missing file fails its claims */ }
+    }));
+    const w = verifyWalkthrough(out, files, index, { key: prKey(pr), headSha: info.headRefOid });
+    if (!w.steps.length) throw new Error("The AI could not back its walkthrough with the code. Try again.");
+    await saveWalkthrough(w);
+    return w;
+  });
+}
+
+export async function decideStep(pr: PrRef, step: number, decision: Decision | null): Promise<Walkthrough> {
+  const w = await getWalkthrough(pr);
+  if (!w) throw new Error("No walkthrough for this commit");
+  setDecision(w, step, decision);
+  await saveWalkthrough(w);
+  return w;
 }

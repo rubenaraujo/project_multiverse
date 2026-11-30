@@ -21,7 +21,7 @@ extension Store {
         switch key {
         case "n": moveSelection(1)
         case "p": moveSelection(-1)
-        case "1", "2", "3", "4", "5": tab = DetailTab.allCases[Int(key)! - 1]
+        case "1", "2", "3", "4", "5", "6": tab = DetailTab.allCases[Int(key)! - 1]
         case "/": showPalette = true
         case "?": showHelp = true
         case "A": if detail != nil { approving = true }

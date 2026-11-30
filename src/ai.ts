@@ -1,11 +1,12 @@
 import { CopilotClient, approveAll, defineTool, type CopilotSession } from "@github/copilot-sdk";
 import { z } from "zod";
+import { WalkthroughSchema, type WalkthroughOutput } from "./walkthrough.js";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.js";
 import { getFile, prKey, slug, type PrRef } from "./prs.js";
 import { effectiveSettings, loadSettings } from "./settings.js";
-import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildReplySystemPrompt, buildSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
+import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
 
 // An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
 if (process.env.PR_REVIEW_USE_ENV_CLI !== "1") delete process.env.COPILOT_CLI_PATH;
@@ -162,6 +163,21 @@ export async function suggestThreadReply(pr: PrRef, headSha: string, prompt: str
     const out = ReplySchema.parse(await session.sendAndWait({ prompt }, ReplySchema, 3 * 60_000));
     return out;
   } finally {
+    await c.deleteSession(session.sessionId).catch(() => {});
+  }
+}
+
+/** One-shot walkthrough of the PR in a throwaway session; the model reads files through get_file. */
+export async function generateWalkthrough(pr: PrRef, headSha: string, prompt: string, onProgress?: Progress): Promise<WalkthroughOutput> {
+  const c = getClient();
+  const session = await c.createSession(
+    sessionConfig(pr, headSha, buildWalkthroughSystemPrompt(), await workDir(pr), await modelFor(pr)) as any,
+  );
+  const off = attachProgress(session, onProgress);
+  try {
+    return WalkthroughSchema.parse(await session.sendAndWait({ prompt }, WalkthroughSchema, REVIEW_TIMEOUT));
+  } finally {
+    off();
     await c.deleteSession(session.sessionId).catch(() => {});
   }
 }

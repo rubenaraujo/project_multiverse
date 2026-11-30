@@ -109,6 +109,19 @@ Diff:
 ${diff}`;
 }
 
+/** System prompt for the walkthrough: the PR explained in the order the feature works, every claim backed by code. */
+export function buildWalkthroughSystemPrompt(): string {
+  return `You prepare a walkthrough of a pull request for a reviewer, so they can review the feature and not only the diff. You never post anything.
+
+# Your task
+- Explain the implementation in the order the feature works (how a request or event travels through the code), not in file order. Use 4 to 8 steps; fewer for small PRs.
+- Use get_file to read the code. Read the changed files fully and, when a step depends on them, the callers and callees outside the diff.
+- Every claim is one factual sentence about how the code behaves, with the file, the narrowest line range at the PR head commit (1 to 6 lines, never more than 12) and one line copied verbatim from that range. Give each claim its own range; do not repeat the same range for different claims. The app checks the range and the quote against the real file and discards claims that do not match, so cite exactly.
+- Never write a claim you could not confirm in the code. Put doubts and unverified points in "checks" as questions for the reviewer, for example what happens on failure.
+- Rate each step's risk: high for data loss, security, concurrency or failure handling; medium for behaviour changes; low for plumbing, config and tests.
+- Cover every changed file in some step; tests go in their own last step. Keep sentences short and plain.`;
+}
+
 export const PolishSchema = z.object({
   body: z.string().describe("The rewritten comment text, in the comment language from the user preferences, following the comment style"),
   suggestion: z.string().nullable().describe("Replacement lines for a GitHub suggestion block replacing exactly the selected lines, or null"),

@@ -3,7 +3,7 @@ import Observation
 import UserNotifications
 
 enum DetailTab: String, CaseIterable, Identifiable {
-    case timeline = "Timeline", review = "Review", diff = "Diff", chat = "Ask AI", submit = "Submit"
+    case timeline = "Timeline", walkthrough = "Walkthrough", review = "Review", diff = "Diff", chat = "Ask AI", submit = "Submit"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -12,6 +12,7 @@ enum DetailTab: String, CaseIterable, Identifiable {
         case .chat: "sparkles"
         case .submit: "paperplane"
         case .timeline: "clock"
+        case .walkthrough: "map"
         }
     }
 }
@@ -166,6 +167,9 @@ final class Store {
     var loadingDetail = false
     var tab: DetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "ui.tab") ?? "") ?? .review { didSet { UserDefaults.standard.set(tab.rawValue, forKey: "ui.tab") } }
     var diffFile: String?
+    var walkthroughs: [String: Walkthrough] = [:]
+    var walkthroughBusy: Set<String> = []
+    var walkthroughErrors: [String: String] = [:]
     var toast: String?
     /// Threads with a close or reply request in flight.
     var threadBusy: Set<String> = []

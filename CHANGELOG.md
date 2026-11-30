@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.6.0]
+
+- New Walkthrough tab (between Timeline and Review): on demand, the AI explains the PR in the order the feature works. Every statement cites a file and lines, and Multiverse checks the lines and the quoted code against the real files, dropping what it cannot back. Files no step mentions are listed.
+- Mark each step "Looks good", "I have a doubt" or "Problem"; decisions are saved per commit. "Open in Diff" jumps to the cited line.
+- Tab shortcuts are now ⌘1–6.
+
 ## [1.5.1]
 
 - Fix: after approving or requesting changes, the PR now shows "You approved" / "You requested changes" straight away instead of looking untouched.

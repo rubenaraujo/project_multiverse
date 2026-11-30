@@ -23,6 +23,7 @@ struct PRDetailView: View {
                     case .chat: ChatView()
                     case .submit: SubmitView()
                     case .timeline: PrTimelineView()
+                    case .walkthrough: PrWalkthroughView()
                     }
                 }
             }
