@@ -27,6 +27,15 @@ extension Store {
         }
     }
 
+    func clearDecisions(_ pr: PendingPr) {
+        let before = walkthroughs[pr.id]?.decisions ?? [:]
+        walkthroughs[pr.id]?.decisions = [:]
+        Task {
+            if let w = try? await api.clearDecisions(pr) { walkthroughs[pr.id] = w }
+            else { walkthroughs[pr.id]?.decisions = before }
+        }
+    }
+
     func openInDiff(_ path: String, line: Int) {
         diffFile = path
         focusLine = JumpTarget(path: path, side: "RIGHT", line: line)

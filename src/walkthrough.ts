@@ -108,6 +108,10 @@ export async function saveWalkthrough(w: Walkthrough): Promise<void> {
   await rename(tmp, file(w.key, w.headSha));
 }
 
+export function clearDecisions(w: Walkthrough): void {
+  w.decisions = {};
+}
+
 export function setDecision(w: Walkthrough, step: number, decision: Decision | null): void {
   if (!Number.isInteger(step) || step < 0 || step >= w.steps.length) throw new Error(`Unknown step ${step}`);
   if (decision) w.decisions[String(step)] = decision;

@@ -3,7 +3,7 @@ import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDra
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
 import { currentUser, getChecks, getDiff, getFile, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
-import { loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, type Decision, type Walkthrough } from "./walkthrough.js";
+import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, type Decision, type Walkthrough } from "./walkthrough.js";
 
 const running = new Set<string>();
 
@@ -205,6 +205,14 @@ ${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`
       if (attempt === 2) throw new Error("The AI could not back its walkthrough with the code. Try again.");
     }
   });
+}
+
+export async function clearStepDecisions(pr: PrRef): Promise<Walkthrough> {
+  const w = await getWalkthrough(pr);
+  if (!w) throw new Error("No walkthrough for this commit");
+  clearDecisions(w);
+  await saveWalkthrough(w);
+  return w;
 }
 
 export async function decideStep(pr: PrRef, step: number, decision: Decision | null): Promise<Walkthrough> {

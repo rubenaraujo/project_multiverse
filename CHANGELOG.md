@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.10.0]
+
+- Walkthrough: a "Clear" link next to the progress count wipes your decisions on that walkthrough (with a confirmation). Comments you already added to Review stay.
+
 ## [1.9.2]
 
 - On the Review tab, "Submit review" sits next to the accepted-comments counter in the bottom bar. On the other tabs it stays in the PR header (with the count).

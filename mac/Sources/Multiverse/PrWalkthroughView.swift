@@ -4,6 +4,7 @@ import SwiftUI
 struct PrWalkthroughView: View {
     @Environment(Store.self) private var store
     @State private var index = 0
+    @State private var confirmClear = false
 
     var body: some View {
         Group {
@@ -54,7 +55,11 @@ struct PrWalkthroughView: View {
             VStack(alignment: .leading, spacing: Space.m) {
                 Text(w.overview).font(.callout).foregroundStyle(Theme.muted)
                 ProgressView(value: Double(done), total: Double(w.steps.count)).tint(Theme.accent)
-                Text("\(done) of \(w.steps.count) steps decided").font(.caption).foregroundStyle(Theme.muted)
+                HStack {
+                    Text("\(done) of \(w.steps.count) steps decided").font(.caption).foregroundStyle(Theme.muted)
+                    Spacer()
+                    if done > 0 { Button("Clear") { confirmClear = true }.buttonStyle(.link).font(.caption) }
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(w.steps.enumerated()), id: \.element.id) { n, s in
                         Button { index = n } label: {
@@ -77,6 +82,10 @@ struct PrWalkthroughView: View {
             .padding(Space.m)
         }
         .frame(width: 250)
+        .confirmationDialog("Clear your decisions on this walkthrough?", isPresented: $confirmClear) {
+            Button("Clear decisions", role: .destructive) { if let pr = store.selected { store.clearDecisions(pr) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Comments you already added to Review stay there.") }
     }
 
     @ViewBuilder private func decisionIcon(_ d: String?) -> some View {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { indexDiff } from "../src/diff.js";
-import { setDecision, verifyWalkthrough, type WalkthroughOutput } from "../src/walkthrough.js";
+import { clearDecisions, setDecision, verifyWalkthrough, type WalkthroughOutput } from "../src/walkthrough.js";
 
 const diff = ["diff --git a/a.py b/a.py", "--- a/a.py", "+++ b/a.py", "@@ -1,2 +1,3 @@", " keep", "+new line", " tail", "diff --git a/b.py b/b.py", "--- a/b.py", "+++ b/b.py", "@@ -1 +1 @@", "-x", "+y"].join("\n");
 const files = new Map([["a.py", ["keep", "new line", "tail"]], ["lib.py", ["def f():", "    return 1"]]]);
@@ -39,6 +39,9 @@ test("stores and clears a decision for an existing step only", () => {
   setDecision(w, 0, null);
   assert.deepEqual(w.decisions, {});
   assert.throws(() => setDecision(w, 3, "good"));
+  setDecision(w, 0, "problem");
+  clearDecisions(w);
+  assert.deepEqual(w.decisions, {});
 });
 
 test("keeps a claim whose quote sits beyond the snippet cap, showing the quoted line", () => {

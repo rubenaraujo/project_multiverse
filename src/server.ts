@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { config } from "./config.js";
 import { gh, withHost } from "./gh.js";
 import { getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
-import { addComment, askQuestion, decideStep, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
+import { addComment, askQuestion, decideStep, clearStepDecisions, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
 import { replyToThread, setThreadResolved } from "./threads.js";
 import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveDraft, type NewComment } from "./drafts.js";
 import { isRuleName, readRule, writeRule, RULE_FILES, readRuleSections, writeRuleSections, deleteProfileRules } from "./rules.js";
@@ -217,6 +217,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (sub === "walkthrough" && method === "GET") return json(res, 200, { walkthrough: await getWalkthrough(pr) });
   if (sub === "walkthrough" && method === "POST") return json(res, 200, { walkthrough: await startWalkthrough(pr, progress) });
+  if (sub === "walkthrough/decision" && method === "DELETE") return json(res, 200, { walkthrough: await clearStepDecisions(pr) });
   if (sub === "walkthrough/decision" && method === "PUT") {
     const { step, decision } = await readBody(req);
     if (decision !== null && !["good", "doubt", "problem"].includes(decision)) return json(res, 400, { error: "invalid decision" });
