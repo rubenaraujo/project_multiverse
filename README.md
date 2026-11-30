@@ -25,6 +25,8 @@ npm test && npm run typecheck
 
 `VERSION` is the single source of truth (semver). `make-app.sh` writes it to `CFBundleShortVersionString` and the commit count to `CFBundleVersion`; keep `package.json` `version` equal to it. See `CHANGELOG.md`.
 
+Rules: everything before the first published release was 1.0.0. From then on every change that ships bumps the version: **patch** (1.0.x) for bug fixes, **minor** (1.x.0) for new features, **major** (x.0.0) for breaking changes. Never replace a published DMG; publish a new version instead.
+
 ```bash
 # 1. bump VERSION and package.json, add a CHANGELOG entry, commit
 npm run package          # typecheck, tests, self-contained app, dist/Multiverse-<version>.dmg + .sha256
