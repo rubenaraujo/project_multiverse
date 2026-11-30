@@ -74,3 +74,7 @@ test("sources and profiles (with own rules) round-trip; host is not exported", a
   assert.equal(s.profiles[0].customRules, true);
   assert.equal((await readRuleSections(s.profiles[0].id))[0].items[0].text, "Profile only rule");
 });
+
+test("an oversized import file is refused before parsing", async () => {
+  await assert.rejects(importXml("<x>" + "a".repeat(2_100_000) + "</x>"), /too large/);
+});

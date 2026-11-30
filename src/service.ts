@@ -206,9 +206,11 @@ ${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`
       const paths = [...new Set(out.steps.flatMap((s) => s.claims.map((c) => c.path)))];
       const files = new Map<string, string[]>();
       await Promise.all(paths.map(async (p) => {
-        try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); } catch { /* a missing file fails its claims */ }
+        try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); } catch (e) { console.error(`[walkthrough ${prKey(pr)}] cannot read ${p}: ${e instanceof Error ? e.message : e}`); }
       }));
-      const w = verifyWalkthrough(out, files, index, { key: prKey(pr), headSha: info.headRefOid });
+      const reasons: string[] = [];
+      const w = verifyWalkthrough(out, files, index, { key: prKey(pr), headSha: info.headRefOid }, (r) => reasons.push(r));
+      if (reasons.length) console.error(`[walkthrough ${prKey(pr)}] attempt ${attempt}, ${w.steps.length} steps kept; dropped: ${reasons.slice(0, 12).join(" | ")}`);
       if (w.steps.length) {
         await saveWalkthrough(w);
         return w;

@@ -42,6 +42,8 @@ export interface Walkthrough {
 }
 
 const MAX_SNIPPET = 12;
+/** A shorter quote (a brace, an import) would "verify" almost any claim. */
+const MIN_QUOTE = 6;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /**
@@ -51,6 +53,7 @@ const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 export function verifyWalkthrough(
   out: WalkthroughOutput, files: Map<string, string[]>, index: DiffIndex,
   meta: { key: string; headSha: string },
+  why?: (reason: string) => void,
 ): Walkthrough {
   let dropped = 0;
   const steps: Step[] = [];
@@ -62,11 +65,12 @@ export function verifyWalkthrough(
       let to = Math.round(c.endLine);
       const quote = squash(c.quote);
       const inRange = (a: number, z: number) => a >= 1 && z >= a && !!lines && z <= lines.length && squash(lines.slice(a - 1, z).join(" ")).includes(quote);
-      if (!lines || !quote) { dropped++; continue; }
+      if (quote.length < MIN_QUOTE) { why?.(`${c.path}: quote too short to prove anything: ${quote}`); dropped++; continue; }
+      if (!lines) { why?.(`${c.path}: file not readable at the head commit`); dropped++; continue; }
       if (!inRange(from, to)) {
         // Models often miss the line numbers by a few; the quote itself is what is verified, so move the range to where it really is.
         const near = lines.map((l, i) => i + 1).filter((n) => squash(lines[n - 1]).includes(quote)).sort((x, y) => Math.abs(x - from) - Math.abs(y - from))[0];
-        if (!near) { dropped++; continue; }
+        if (!near) { why?.(`${c.path}:${from}-${to}: quote not found: ${quote.slice(0, 80)}`); dropped++; continue; }
         from = to = near;
       }
       // Show at most MAX_SNIPPET lines, starting at the line that holds the quote.
@@ -78,7 +82,7 @@ export function verifyWalkthrough(
         snippet: lines.slice(start - 1, end).map((text, i) => ({ line: start + i, text })),
       });
     }
-    if (!claims.length) { dropped++; continue; }
+    if (!claims.length) { why?.(`step "${s.title}" dropped: no claim survived`); dropped++; continue; }
     steps.push({
       label: s.label, title: s.title, risk: s.risk, claims, checks: s.checks,
       files: [...new Set(claims.map((c) => c.path))],

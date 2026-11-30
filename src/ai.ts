@@ -124,6 +124,11 @@ export async function generateDraft(
     parsed.considered = Math.round(parsed.considered);
     parsed.dropped = Math.round(parsed.dropped);
     return { sessionId: session.sessionId, output: parsed };
+  } catch (e) {
+    // No draft will point at this session, so do not leave it running or remembered.
+    sessions.delete(session.sessionId);
+    await session.abort().catch(() => {});
+    throw e;
   } finally {
     off();
     reviewing.delete(prKey(pr));

@@ -392,6 +392,7 @@ final class Store {
     var undoSeconds: Int { UserDefaults.standard.object(forKey: "undoSeconds") as? Int ?? 5 }
     var pendingSend: PendingSend?
     var sendingPrs: Set<String> = []
+    var decisionSeq: [String: Int] = [:]
     var sendCancelled = false
 
     func ignore(repos: [String]) async {

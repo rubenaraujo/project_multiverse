@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.5]
+
+- Walkthrough: a claim is no longer accepted on a very short quote (a brace, an import), and the log says why each claim or file was dropped.
+- Fix: a review that fails or times out no longer leaves its AI session running. A settings import over 2 MB is refused.
+- Fix: clicking Accept or Reject on walkthrough steps quickly can no longer have an older answer undo the latest click.
+- Tests: 108 backend and 46 Swift.
+
 ## [1.15.4]
 
 - Fix: a slow PR load no longer clears the loading state of the PR you switched to, and a double click on Send cannot post twice.

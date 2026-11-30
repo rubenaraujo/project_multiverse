@@ -57,3 +57,13 @@ test("moves a claim whose lines are off to where the quote really is", () => {
   assert.equal(w.steps[0].claims[0].startLine, 2);
   assert.equal(w.dropped, 0);
 });
+
+test("a quote too short to prove anything drops the claim, and the reason is reported", () => {
+  const reasons: string[] = [];
+  const w = verifyWalkthrough({ overview: "o", steps: [step([claim("a.py", 1, 3, "}")]), step([claim("a.py", 1, 1, "missing text")])] }, files, indexDiff(diff), { key: "k", headSha: "s" }, (r) => reasons.push(r));
+  assert.equal(w.steps.length, 0);
+  assert.equal(reasons.length, 4);
+  assert.match(reasons[0], /too short/);
+  assert.match(reasons[1], /no claim survived/);
+  assert.match(reasons[2], /quote not found/);
+});

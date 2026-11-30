@@ -117,6 +117,7 @@ export interface ImportResult {
 
 /** Replaces the settings and review rules with the contents of an exported file. Throws a readable error for anything else. */
 export async function importXml(xml: string): Promise<ImportResult> {
+  if (xml.length > 2_000_000) throw new Error("The file is too large to be a settings export.");
   if (typeof xml !== "string" || !xml.trim()) throw new Error("The file is empty");
   const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: false, parseAttributeValue: false, processEntities: true, trimValues: true });
   let doc: any;
