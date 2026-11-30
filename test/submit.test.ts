@@ -81,13 +81,37 @@ test("refuses to post when the PR head moved since the draft", async () => {
   assert.ok(!(await sb.calls()).some((c) => c.args.includes("--method")));
 });
 
-test("resolves the chosen threads before posting", async () => {
+test("resolves the chosen threads, after the review is posted", async () => {
   await submit(pr, draft(), { event: "COMMENT", resolveThreadIds: ["T1", "T2"] });
   const calls = await sb.calls();
   const resolves = calls.filter((c) => c.args.includes("graphql"));
   assert.equal(resolves.length, 2);
   assert.ok(resolves[0].args.some((a) => a === "id=T1"));
   assert.ok(resolves[1].args.some((a) => a === "id=T2"));
+  const post = calls.findIndex((c) => c.args.includes("--method"));
+  assert.ok(post >= 0 && calls.findIndex((c) => c.args.includes("graphql")) > post);
+});
+
+test("a failing thread resolution never loses or repeats the posted review", async () => {
+  await sb.routes([
+    { match: "headRefOid", stdout: "abc1234def\n" },
+    { match: "api graphql", stderr: "boom", code: 1 },
+    { match: "--method POST", stdout: "{}" },
+  ]);
+  const d = draft();
+  await assert.rejects(submit(pr, d, { event: "COMMENT", resolveThreadIds: ["T1"] }), /review was posted, but 1 of 1 threads/);
+  assert.deepEqual(d.comments.map((c) => c.status), ["posted", "pending"]);
+  assert.ok((await loadDraft(KEY))?.submittedAt);
+});
+
+test("a resolution that fails does not stop the review from being posted", async () => {
+  await sb.routes([
+    { match: "headRefOid", stdout: "abc1234def\n" },
+    { match: "api graphql", stderr: "nope", code: 1 },
+    { match: "--method POST", stdout: "{}" },
+  ]);
+  await assert.rejects(submit(pr, draft(), { event: "APPROVE", resolveThreadIds: ["T1"] }));
+  assert.equal((await sb.calls()).filter((c) => c.args.includes("--method")).length, 1);
 });
 
 test("resolving threads alone does not post an empty review", async () => {

@@ -134,3 +134,29 @@ test("fileDiff treats regex characters in the path literally", () => {
   assert.match(fileDiff(diff, "a+b.ts"), /\+y/);
   assert.ok(!fileDiff(diff, "a+b.ts").includes("aab"));
 });
+
+test("withDraftLock runs work on one draft one after another, even when an earlier job fails", async () => {
+  const order: string[] = [];
+  const slow = d.withDraftLock("acme/lock#1", async () => { await new Promise((r) => setTimeout(r, 30)); order.push("slow"); });
+  const boom = d.withDraftLock("acme/lock#1", async () => { order.push("boom"); throw new Error("x"); });
+  const last = d.withDraftLock("acme/lock#1", async () => { order.push("last"); return 7; });
+  await assert.rejects(boom);
+  assert.equal(await last, 7);
+  await slow;
+  assert.deepEqual(order, ["slow", "boom", "last"]);
+});
+
+test("concurrent saves of one draft never corrupt the file", async () => {
+  const draft = d.toDraft("acme/race#1", "h", "s", out(), DIFF);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => d.saveDraft({ ...draft, summary: `s${i}` })));
+  const back = await d.loadDraft("acme/race#1");
+  assert.match(back!.summary, /^s\d+$/);
+});
+
+test("patchComment rejects an unknown status or severity", () => {
+  const draft = d.toDraft("acme/p#1", "h", "s", out(), DIFF);
+  const id = draft.comments[0].id;
+  assert.throws(() => d.patchComment(draft, id, { status: "weird" as any }), /Bad status/);
+  assert.throws(() => d.patchComment(draft, id, { severity: "huge" as any }), /Bad severity/);
+  assert.equal(draft.comments[0].status, "pending");
+});

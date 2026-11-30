@@ -153,3 +153,11 @@ new file mode 100644
         #expect(rows[3].left != nil && rows[3].right == nil)
     }
 }
+
+@Test func crlfContentLinesStaySeparate() {
+    let diff = "diff --git a/w.txt b/w.txt\n--- a/w.txt\n+++ b/w.txt\n@@ -1,2 +1,2 @@\n ctx\r\n-old\r\n+new\r\n"
+    let files = parseDiff(diff)
+    #expect(files.count == 1)
+    #expect(files[0].path == "w.txt")
+    #expect(files[0].lines.filter { $0.kind != .hunk }.count == 3)
+}

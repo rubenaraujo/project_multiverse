@@ -58,9 +58,19 @@ export async function loadDraft(key: string): Promise<Draft | null> {
   }
 }
 
+const locks = new Map<string, Promise<unknown>>();
+
+/** Runs read-modify-write work on one draft after any earlier work on it, so edits made meanwhile are never overwritten with a stale copy. */
+export function withDraftLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const next = (locks.get(key) ?? Promise.resolve()).catch(() => {}).then(fn);
+  locks.set(key, next);
+  void next.then(() => {}, () => {}).then(() => { if (locks.get(key) === next) locks.delete(key); });
+  return next;
+}
+
 export async function saveDraft(d: Draft): Promise<void> {
   await mkdir(join(config.dataDir, "drafts"), { recursive: true });
-  const tmp = `${file(d.key)}.tmp`;
+  const tmp = `${file(d.key)}.${randomUUID()}.tmp`;
   await writeFile(tmp, JSON.stringify(d, null, 2));
   await rename(tmp, file(d.key));
 }
@@ -91,6 +101,8 @@ export function patchComment(d: Draft, id: string, patch: CommentPatch): DraftCo
   if (!c) throw new Error(`Unknown comment ${id}`);
   if (c.status === "posted") throw new Error("This comment was already posted to GitHub");
   if (patch.status === "posted") throw new Error("Comments become posted only by submitting");
+  if (patch.status && !["pending", "accepted", "dropped"].includes(patch.status)) throw new Error(`Bad status ${patch.status}`);
+  if (patch.severity && !["blocker", "optional"].includes(patch.severity)) throw new Error(`Bad severity ${patch.severity}`);
   if (patch.status) c.status = patch.status;
   if (patch.severity) c.severity = patch.severity;
   if (patch.body !== undefined && patch.body !== c.body) {

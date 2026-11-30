@@ -52,8 +52,10 @@ func parseDiff(_ diff: String) -> [DiffFile] {
     var inHunk = false
     var remOld = 0, remNew = 0, oldNo = 0, newNo = 0, n = 0
 
-    for sub in diff.split(separator: "\n", omittingEmptySubsequences: false) {
-        let line = String(sub)
+    // Split on scalars: "\r\n" is a single Character in Swift and would never match "\n".
+    for sub in diff.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false) {
+        var line = String(String.UnicodeScalarView(sub))
+        if line.hasSuffix("\r") { line.removeLast() }
 
         if inHunk && (remOld > 0 || remNew > 0) {
             guard !files.isEmpty else { break }

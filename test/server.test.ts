@@ -17,7 +17,7 @@ const freePort = () => new Promise<number>((res) => {
 function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   return new Promise<{ status: number; body: any; text: string; headers: Record<string, any> }>((resolve, reject) => {
     const data = body === undefined ? undefined : JSON.stringify(body);
-    const req = request({ host: "127.0.0.1", port, path, method, headers: { host: `127.0.0.1:${port}`, ...(data ? { "content-type": "application/json" } : {}), ...headers } }, (res) => {
+    const req = request({ host: "127.0.0.1", port, agent: false, path, method, headers: { host: `127.0.0.1:${port}`, ...(data ? { "content-type": "application/json" } : {}), ...headers } }, (res) => {
       let text = "";
       res.on("data", (c) => (text += c));
       res.on("end", () => {
@@ -229,6 +229,16 @@ test("refresh reports gh failures instead of crashing the server", async () => {
 
 test("a body over the size limit is rejected", async () => {
   const r = await call("PUT", "/api/settings", { language: "x".repeat(5_100_000) }, same());
-  assert.equal(r.status, 500);
+  assert.equal(r.status, 413);
   assert.match(r.body.error, /too large/i);
+});
+
+test("a body that is not JSON is a 400, and the server keeps working", async () => {
+  const r = await new Promise<number>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, agent: false, path: "/api/settings", method: "PUT", headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, "content-type": "application/json" } }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode!)); });
+    req.on("error", reject);
+    req.end("{not json");
+  });
+  assert.equal(r, 400);
+  assert.equal((await call("GET", "/api/config")).status, 200);
 });

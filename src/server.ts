@@ -4,7 +4,7 @@ import { gh, withHost } from "./gh.js";
 import { getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
 import { addComment, askQuestion, decideStep, clearStepDecisions, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
 import { replyToThread, setThreadResolved } from "./threads.js";
-import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveDraft, type NewComment } from "./drafts.js";
+import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveDraft, withDraftLock, type NewComment } from "./drafts.js";
 import { isRuleName, readRule, writeRule, RULE_FILES, readRuleSections, writeRuleSections, deleteProfileRules } from "./rules.js";
 import { applyHost, listHosts } from "./hosts.js";
 import { submit, type ReviewEvent } from "./submit.js";
@@ -76,16 +76,21 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
 async function readBody(req: IncomingMessage): Promise<any> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 5_000_000) throw new Error("Body too large");
+    if (size > 5_000_000) throw new HttpError(413, "Body too large");
     chunks.push(c);
   }
   const text = Buffer.concat(chunks).toString("utf8");
-  return text ? JSON.parse(text) : {};
+  if (!text) return {};
+  try { return JSON.parse(text); } catch { throw new HttpError(400, "Body is not valid JSON"); }
 }
 
 const avatars = new Map<string, { at: number; img: { type: string; data: Buffer } | null }>();
@@ -235,7 +240,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (sub === "review/cancel" && method === "POST") return json(res, 200, { cancelled: await cancelReview(pr) });
   if (sub === "review" && method === "DELETE") {
-    const draft = await discardAiReview(key);
+    const draft = await withDraftLock(key, () => discardAiReview(key));
     broadcast("draft", { key });
     return json(res, 200, { draft });
   }
@@ -270,22 +275,28 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
   const cm = /^comments\/([\w-]+)$/.exec(sub);
   if (cm && method === "PATCH") {
-    const draft = await loadDraft(key);
-    if (!draft) return json(res, 404, { error: "no draft" });
-    const c = patchComment(draft, cm[1], await readBody(req));
-    await saveDraft(draft);
-    return json(res, 200, { comment: c, draft });
+    const patch = await readBody(req);
+    return withDraftLock(key, async () => {
+      const draft = await loadDraft(key);
+      if (!draft) return json(res, 404, { error: "no draft" });
+      const c = patchComment(draft, cm[1], patch);
+      await saveDraft(draft);
+      return json(res, 200, { comment: c, draft });
+    });
   }
 
   if (cm && method === "DELETE") return json(res, 200, { draft: await removeComment(pr, cm[1]) });
 
   if (sub === "submit" && method === "POST") {
     // Approving or commenting does not need an AI review: start from an empty draft.
-    const draft = (await loadDraft(key)) ?? emptyDraft(key, await getHeadSha(pr));
     const body = await readBody(req);
     const event = (body.event ?? "COMMENT") as ReviewEvent;
     if (!["COMMENT", "APPROVE", "REQUEST_CHANGES"].includes(event)) return json(res, 400, { error: "bad event" });
-    return json(res, 200, await submit(pr, draft, { ...body, event }));
+    // Serialized with other draft edits, so a double click cannot post the same comments twice.
+    return withDraftLock(key, async () => {
+      const draft = (await loadDraft(key)) ?? emptyDraft(key, await getHeadSha(pr));
+      return json(res, 200, await submit(pr, draft, { ...body, event }));
+    });
   }
 
   return json(res, 404, { error: "not found" });
@@ -298,7 +309,7 @@ const server = createServer((req, res) => {
   const h = new URL(req.url ?? "/", "http://localhost").searchParams.get("host") ?? "";
   withHost(HOST_PARAM.test(h) ? h.toLowerCase() : undefined, () => handle(req, res)).catch((e: any) => {
     console.error(`[${new Date().toISOString()}] ${req.method} ${req.url} failed: ${e?.stack ?? e}`);
-    if (!res.headersSent) json(res, 500, { error: e.message });
+    if (!res.headersSent) json(res, e instanceof HttpError ? e.status : 500, { error: e.message });
     else res.end();
   });
 });

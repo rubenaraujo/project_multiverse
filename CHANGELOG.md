@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.2]
+
+- Fix: editing, accepting or deleting comments no longer loses changes when two things touch the same draft at once (including a slow AI answer to a question). Drafts are saved atomically with a lock.
+- Fix: submitting a review posts it first and resolves threads afterwards, so a failed resolution can no longer leave the review unposted or posted twice. A double click no longer posts twice.
+- Fix: diffs with Windows line endings (CRLF) were merged into one line and file names broke.
+- Fix: an oversized request is now a 413 and malformed JSON a 400, instead of a 500. Invalid comment status or severity is rejected.
+- Walkthrough: the log now says why each claim was dropped.
+- Tests: 106 backend and 46 Swift.
+
 ## [1.15.1]
 
 - Diff: Find in file now moves to the next match with Return (previous with Shift+Return), with ▲▼ buttons and ⌘G / ⇧⌘G. Before, only the first match was reachable.

@@ -1,5 +1,5 @@
 import { ask, generateDraft, generateWalkthrough, polishComment, validateComment, suggestThreadReply, type Progress } from "./ai.js";
-import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, type Draft, type NewComment } from "./drafts.js";
+import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, withDraftLock, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
 import { currentUser, getChecks, getDiff, getFile, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
@@ -49,35 +49,42 @@ export function startReview(pr: PrRef, onProgress?: Progress): Promise<Draft> {
     onProgress?.({ type: "status", text: "Reviewing" });
     const { sessionId, output } = await generateDraft(pr, info.headRefOid, prompt, onProgress);
     const draft = toDraft(prKey(pr), info.headRefOid, sessionId, output, diff);
-    const previous = await loadDraft(prKey(pr));
-    const index = indexDiff(diff);
-    for (const c of previous?.comments.filter((x) => x.manual) ?? []) {
-      c.invalid = checkInline(index, c);
-      draft.comments.push(c);
-    }
-    await saveDraft(draft);
-    return draft;
+    return withDraftLock(prKey(pr), async () => {
+      const previous = await loadDraft(prKey(pr));
+      const index = indexDiff(diff);
+      for (const c of previous?.comments.filter((x) => x.manual) ?? []) {
+        c.invalid = checkInline(index, c);
+        draft.comments.push(c);
+      }
+      await saveDraft(draft);
+      return draft;
+    });
   });
 }
 
 export async function addComment(pr: PrRef, input: NewComment): Promise<Draft> {
   const key = prKey(pr);
-  const [info, diff, existing] = await Promise.all([getInfo(pr), getDiff(pr), loadDraft(key)]);
-  if (existing && existing.headSha !== info.headRefOid) {
-    throw new Error("The PR changed since the review. Re-run the review before adding comments.");
-  }
-  const draft = existing ?? emptyDraft(key, info.headRefOid);
-  addManualComment(draft, input, diff);
-  await saveDraft(draft);
-  return draft;
+  const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
+  return withDraftLock(key, async () => {
+    const existing = await loadDraft(key);
+    if (existing && existing.headSha !== info.headRefOid) {
+      throw new Error("The PR changed since the review. Re-run the review before adding comments.");
+    }
+    const draft = existing ?? emptyDraft(key, info.headRefOid);
+    addManualComment(draft, input, diff);
+    await saveDraft(draft);
+    return draft;
+  });
 }
 
 export async function removeComment(pr: PrRef, id: string): Promise<Draft> {
-  const draft = await loadDraft(prKey(pr));
-  if (!draft) throw new Error("No draft");
-  deleteManualComment(draft, id);
-  await saveDraft(draft);
-  return draft;
+  return withDraftLock(prKey(pr), async () => {
+    const draft = await loadDraft(prKey(pr));
+    if (!draft) throw new Error("No draft");
+    deleteManualComment(draft, id);
+    await saveDraft(draft);
+    return draft;
+  });
 }
 
 export function askQuestion(pr: PrRef, question: string, commentId?: string, onProgress?: Progress): Promise<Draft> {
@@ -90,11 +97,15 @@ export function askQuestion(pr: PrRef, question: string, commentId?: string, onP
       ? `Question about this proposed comment (${comment.path}:${comment.line}, ${comment.severity}):\n"""\n${comment.body}\n"""\n\n${question}`
       : question;
     const now = () => new Date().toISOString();
-    draft.chat.push({ role: "user", content: question, commentId, at: now() });
+    const asked = now();
     const answer = await ask(pr, draft.headSha, draft.sessionId, prompt, onProgress);
-    draft.chat.push({ role: "assistant", content: answer, commentId, at: now() });
-    await saveDraft(draft);
-    return draft;
+    // The answer takes a while; reload so comments accepted or edited meanwhile are kept.
+    return withDraftLock(prKey(pr), async () => {
+      const latest = (await loadDraft(prKey(pr))) ?? draft;
+      latest.chat.push({ role: "user", content: question, commentId, at: asked }, { role: "assistant", content: answer, commentId, at: now() });
+      await saveDraft(latest);
+      return latest;
+    });
   });
 }
 

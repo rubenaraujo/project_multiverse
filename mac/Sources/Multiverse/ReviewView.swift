@@ -352,7 +352,7 @@ struct NewCommentSheet: View {
     @State private var saving = false
 
     private var files: [String] {
-        store.detail?.diff.split(separator: "\n").compactMap { $0.hasPrefix("+++ b/") ? String($0.dropFirst(6)) : nil } ?? []
+        store.detail?.diff.unicodeScalars.split(separator: "\n").map { String(String.UnicodeScalarView($0)) }.compactMap { $0.hasPrefix("+++ b/") ? String($0.dropFirst(6)).trimmingCharacters(in: .newlines) : nil } ?? []
     }
     private var last: Int { endLine ?? line ?? 0 }
     private var rangeOK: Bool { endLine == nil || (line ?? 0) <= (endLine ?? 0) }

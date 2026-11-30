@@ -66,11 +66,6 @@ export async function submit(pr: PrRef, draft: Draft, req: SubmitRequest): Promi
   if (head !== draft.headSha) {
     throw new Error(`The PR changed while reviewing (draft on ${draft.headSha.slice(0, 7)}, head is ${head.slice(0, 7)}). Regenerate the draft.`);
   }
-  const resolved: string[] = [];
-  for (const id of resolveIds) {
-    await graphql(`mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }`, { id });
-    resolved.push(id);
-  }
   if (payload.comments.length || payload.body || payload.event !== "COMMENT") {
     const dir = await mkdtemp(join(tmpdir(), "pr-review-"));
     try {
@@ -88,5 +83,17 @@ export async function submit(pr: PrRef, draft: Draft, req: SubmitRequest): Promi
     draft.submittedAt = new Date().toISOString();
     await saveDraft(draft);
   }
+  // Threads are resolved after the review is safely posted and recorded, so a failure here never causes a second post.
+  const resolved: string[] = [];
+  const failed: string[] = [];
+  for (const id of resolveIds) {
+    try {
+      await graphql(`mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }`, { id });
+      resolved.push(id);
+    } catch (e) {
+      failed.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (failed.length) throw new Error(`The review was posted, but ${failed.length} of ${resolveIds.length} threads could not be resolved: ${failed[0]}`);
   return { dryRun, payload, resolved };
 }
