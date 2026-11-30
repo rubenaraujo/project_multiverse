@@ -408,7 +408,8 @@ private struct FileDiff: View {
                 ScrollViewReader { proxy in
                 HStack(spacing: 0) {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    // Up to a few thousand rows the whole file is laid out at once: a lazy stack has to guess the height of rows it has not drawn, and the content jumps when the guess is wrong.
+                    DiffStack(lazy: lines.count > 2500) {
                         ForEach(placed.loose) { t in ThreadInline(thread: t, me: me) }
                         if split {
                             ForEach(Array(paired.rows.enumerated()), id: \.element.id) { i, row in
@@ -479,6 +480,15 @@ private struct FileDiff: View {
 }
 
 final class FrameBox { var rows: [Int: CGRect] = [:] }
+
+private struct DiffStack<Content: View>: View {
+    let lazy: Bool
+    @ViewBuilder let content: Content
+    var body: some View {
+        if lazy { LazyVStack(alignment: .leading, spacing: 0) { content } }
+        else { VStack(alignment: .leading, spacing: 0) { content } }
+    }
+}
 
 private struct RowFrames: PreferenceKey {
     static let defaultValue: [Int: CGRect] = [:]

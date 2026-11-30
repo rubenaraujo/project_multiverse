@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.6]
+
+- Diff: files up to 2500 rows are laid out at once instead of lazily, so scrolling no longer jumps when the app guesses the height of rows it has not drawn yet.
+
 ## [1.15.5]
 
 - Walkthrough: a claim is no longer accepted on a very short quote (a brace, an import), and the log says why each claim or file was dropped.
