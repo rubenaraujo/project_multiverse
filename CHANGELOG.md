@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.9.2]
+
+- On the Review tab, "Submit review" sits next to the accepted-comments counter in the bottom bar. On the other tabs it stays in the PR header (with the count).
+
 ## [1.9.1]
 
 - Review no longer has a second "Submit review" button in its bottom bar; the one in the PR header is the only one.

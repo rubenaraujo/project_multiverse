@@ -123,7 +123,7 @@ struct ReviewView: View {
     }
 }
 
-/// Always-visible next step: shows what is selected to post and leads to the Submit tab.
+/// Always-visible next step: shows what is selected to post and opens the Submit sheet.
 private struct SubmitBar: View {
     @Environment(Store.self) private var store
 
@@ -147,6 +147,8 @@ private struct SubmitBar: View {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
                         .buttonStyle(.bordered).tint(Theme.accent)
                 }
+                Button { store.submitting = true } label: { Label("Submit review", systemImage: "paperplane") }
+                    .buttonStyle(.borderedProminent).help("Choose the verdict and post the review")
             }
             .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.surface)
         }
