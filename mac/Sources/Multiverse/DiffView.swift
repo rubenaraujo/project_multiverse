@@ -165,6 +165,7 @@ private struct FileDiff: View {
     @Environment(Store.self) private var store
     @State private var find = ""
     @State private var findIndex = 0
+    @State private var findTick = 0
     @FocusState private var findFocused: Bool
     @State private var flash: Int?
     @State private var expanded: [DiffLine]?
@@ -195,10 +196,11 @@ private struct FileDiff: View {
         return lines.indices.filter { lines[$0].kind != .hunk && lines[$0].text.localizedCaseInsensitiveContains(find) }
     }
 
-    private func step(_ delta: Int, proxy: ScrollViewProxy) {
+    /// Moves to the next or previous match; the scroll view reacts to `findTick`, since the field lives in the toolbar.
+    private func step(_ delta: Int) {
         guard !matches.isEmpty else { return }
         findIndex = (findIndex + delta + matches.count) % matches.count
-        proxy.scrollTo(scrollId(lines[matches[findIndex]].id), anchor: .center)
+        findTick += 1
     }
 
     /// In split mode several lines share a row, which is addressed by the id of its first line.
@@ -324,9 +326,14 @@ private struct FileDiff: View {
                 Spacer()
                 TextField("Find in file", text: $find).textFieldStyle(.roundedBorder).frame(width: toolbarW < 620 ? 90 : 160).focused($findFocused)
                     .onChange(of: find) { findIndex = 0 }
+                    .onSubmit { step(NSEvent.modifierFlags.contains(.shift) ? -1 : 1) }
                     .accessibilityLabel("Find in file")
                 if !find.isEmpty {
                     Text(matches.isEmpty ? "0" : "\(findIndex + 1)/\(matches.count)").font(.caption).foregroundStyle(Theme.muted)
+                    Button { step(-1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.borderless).disabled(matches.isEmpty)
+                        .help("Previous match (⇧↩ or ⇧⌘G)").accessibilityLabel("Previous match")
+                    Button { step(1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.borderless).disabled(matches.isEmpty)
+                        .help("Next match (↩ or ⌘G)").accessibilityLabel("Next match")
                 }
                 if isMarkdown {
                     Toggle(isOn: $preview) { Label("Preview", systemImage: "text.alignleft") }
@@ -359,6 +366,8 @@ private struct FileDiff: View {
             .background {
                 Group {
                     Button("") { findFocused = true }.keyboardShortcut("f")
+                    Button("") { step(1) }.keyboardShortcut("g")
+                    Button("") { step(-1) }.keyboardShortcut("g", modifiers: [.command, .shift])
                     Button("") { onMove(1) }.keyboardShortcut(.downArrow, modifiers: .option)
                     Button("") { onMove(-1) }.keyboardShortcut(.upArrow, modifiers: .option)
                 }.opacity(0).allowsHitTesting(false).accessibilityHidden(true)
@@ -434,7 +443,9 @@ private struct FileDiff: View {
                     .help("Drag over the line numbers to comment a block of lines")
                 }
                 .modifier(ViewportTracker(viewport: viewport))
-                .onSubmit(of: .text) { step(1, proxy: proxy) }
+                .onChange(of: findTick) {
+                    if matches.indices.contains(findIndex) { proxy.scrollTo(scrollId(lines[matches[findIndex]].id), anchor: .center) }
+                }
                 .onChange(of: find) { if let f = matches.first { proxy.scrollTo(scrollId(lines[f].id), anchor: .center) } }
                 .task(id: store.focusLine) {
                     guard let t = store.focusLine, t.path == file.path else { return }

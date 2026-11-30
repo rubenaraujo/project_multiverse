@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.1]
+
+- Diff: Find in file now moves to the next match with Return (previous with Shift+Return), with ▲▼ buttons and ⌘G / ⇧⌘G. Before, only the first match was reachable.
+
 ## [1.15.0]
 
 - PR header shows the branch (head → base) and the short commit hash being reviewed; click the hash to copy the full one.
