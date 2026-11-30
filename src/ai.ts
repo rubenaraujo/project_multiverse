@@ -103,7 +103,12 @@ export async function generateDraft(
   const off = attachProgress(session, onProgress);
   try {
     const output = await session.sendAndWait({ prompt }, DraftSchema, REVIEW_TIMEOUT);
-    return { sessionId: session.sessionId, output: DraftSchema.parse(output) };
+    const parsed = DraftSchema.parse(output);
+    // The schema cannot constrain integers (the API rejects min/max), so normalise here.
+    for (const c of parsed.comments) { c.line = Math.round(c.line); if (c.startLine != null) c.startLine = Math.round(c.startLine); }
+    parsed.considered = Math.round(parsed.considered);
+    parsed.dropped = Math.round(parsed.dropped);
+    return { sessionId: session.sessionId, output: parsed };
   } finally {
     off();
     reviewing.delete(prKey(pr));

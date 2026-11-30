@@ -270,6 +270,7 @@ const server = createServer((req, res) => {
   // PR routes carry ?host= so one backend can serve PRs from several hosts.
   const h = new URL(req.url ?? "/", "http://localhost").searchParams.get("host") ?? "";
   withHost(HOST_PARAM.test(h) ? h.toLowerCase() : undefined, () => handle(req, res)).catch((e: any) => {
+    console.error(`[${new Date().toISOString()}] ${req.method} ${req.url} failed: ${e?.stack ?? e}`);
     if (!res.headersSent) json(res, 500, { error: e.message });
     else res.end();
   });

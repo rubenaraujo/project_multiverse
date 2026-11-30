@@ -9,8 +9,8 @@ import { currentUser } from "./prs.js";
 export const CommentSchema = z.object({
   title: z.string().describe("One-line title naming the problem"),
   path: z.string().describe("File path exactly as in the diff"),
-  line: z.number().int().describe("Line number (end line for a range) that is part of the diff"),
-  startLine: z.number().int().nullable().describe("First line of a multi-line range, or null for a single line"),
+  line: z.number().describe("Line number (end line for a range) that is part of the diff"),
+  startLine: z.number().nullable().describe("First line of a multi-line range, or null for a single line"),
   side: z.enum(["LEFT", "RIGHT"]).describe("RIGHT for added/context lines, LEFT for removed lines"),
   severity: z.enum(["blocker", "optional"]),
   body: z.string().describe("Exact comment text to post, in the comment language from the user preferences, following the comment style"),
@@ -19,8 +19,8 @@ export const CommentSchema = z.object({
 
 export const DraftSchema = z.object({
   comments: z.array(CommentSchema),
-  considered: z.number().int().describe("Candidate issues considered before the confidence filter"),
-  dropped: z.number().int().describe("Candidates dropped under the confidence bar"),
+  considered: z.number().describe("Candidate issues considered before the confidence filter"),
+  dropped: z.number().describe("Candidates dropped under the confidence bar"),
   skimmed: z.array(z.string()).describe("Files only skimmed (generated, lockfiles, ...)"),
   summary: z.string().describe("Two or three sentences on what the PR does and the overall verdict"),
   recommendation: z.enum(["approve", "comment", "request_changes"]),

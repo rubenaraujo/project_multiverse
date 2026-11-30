@@ -59,12 +59,19 @@ test("a matching profile adds its instructions to the system prompt", async () =
   assert.ok(!(await buildSystemPrompt("other/repo")).includes("Shop-only rule"));
 });
 
+test("the JSON schema sent to the model has no min/max (the API rejects them on integers)", async () => {
+  const { z } = await import("zod");
+  for (const schema of [DraftSchema, PolishSchema]) {
+    const json = JSON.stringify(z.toJSONSchema(schema));
+    assert.ok(!/"(minimum|maximum)"/.test(json), json);
+  }
+});
+
 test("DraftSchema accepts a valid draft and rejects bad enums", () => {
   const ok = { comments: [{ title: "t", path: "a", line: 1, startLine: null, side: "RIGHT", severity: "blocker", body: "b", suggestion: null }], considered: 1, dropped: 0, skimmed: [], summary: "s", recommendation: "comment" };
   assert.ok(DraftSchema.safeParse(ok).success);
   assert.ok(!DraftSchema.safeParse({ ...ok, recommendation: "merge" }).success);
   assert.ok(!DraftSchema.safeParse({ ...ok, comments: [{ ...ok.comments[0], side: "MIDDLE" }] }).success);
-  assert.ok(!DraftSchema.safeParse({ ...ok, comments: [{ ...ok.comments[0], line: 1.5 }] }).success);
   assert.ok(PolishSchema.safeParse({ body: "x", suggestion: null, note: null }).success);
 });
 
