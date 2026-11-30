@@ -68,6 +68,15 @@ final class API: Sendable {
         struct R: Decodable { let draft: Draft? }
         return (try await request("DELETE", prPath(p, "review")) as R).draft
     }
+    func resolveThread(_ p: PendingPr, id: String, resolved: Bool) async throws -> ThreadActionResult {
+        try await request("POST", prPath(p, "threads/\(id)/resolve"), body: ["resolved": resolved], timeout: 60)
+    }
+    func replyToThread(_ p: PendingPr, id: String, body: String, resolve: Bool) async throws -> ThreadActionResult {
+        try await request("POST", prPath(p, "threads/\(id)/reply"), body: ["body": body, "resolve": resolve], timeout: 60)
+    }
+    func suggestReply(_ p: PendingPr, id: String) async throws -> ReplySuggestion {
+        try await request("POST", prPath(p, "threads/\(id)/suggest"), body: [:], timeout: 240)
+    }
     func submit(_ p: PendingPr, event: String, body: String, resolve: [String], dryRun: Bool = false) async throws -> SubmitResult {
         var b: [String: Any] = ["event": event, "body": body, "resolveThreadIds": resolve]
         if dryRun { b["dryRun"] = true }

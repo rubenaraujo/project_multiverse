@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.1.0]
+
+- Review tab: open threads can be resolved (and resolved ones reopened) and replied to without leaving the app.
+- Threads with replies after your last comment are highlighted ("N new replies", "New" on each reply) and listed first.
+- AI reply suggestions: "Suggest reply" drafts an answer from the diff and the thread, and says whether to close it. Send, or "Send & resolve".
+
 ## [1.0.1]
 
 - Fix: reviews failed with "output_config.format.schema: For 'integer' type, properties maximum, minimum are not supported". The model schema no longer constrains integers; values are rounded after validation.

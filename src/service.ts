@@ -1,4 +1,4 @@
-import { ask, generateDraft, polishComment, type Progress } from "./ai.js";
+import { ask, generateDraft, polishComment, suggestThreadReply, type Progress } from "./ai.js";
 import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
@@ -128,4 +128,25 @@ ${input.side !== "LEFT" && input.suggestion?.trim() ? `\nTheir suggested replace
   const out = await polishComment(pr, info.headRefOid, prompt);
   // A suggestion replaces lines that stay in the file, so it makes no sense on removed (old-side) lines.
   return input.side === "LEFT" ? { ...out, suggestion: null } : out;
+}
+
+/** AI suggestion for answering the newest replies in one of the reviewer's threads. */
+export async function suggestReply(pr: PrRef, threadId: string) {
+  const [info, diff, threads, me] = await Promise.all([getInfo(pr), getDiff(pr), getThreads(pr), currentUser()]);
+  const t = threads.find((x) => x.id === threadId);
+  if (!t) throw new Error("Thread not found");
+  const convo = t.comments.map((c) => `${c.author === me ? "REVIEWER (you are writing for them)" : `AUTHOR/OTHER ${c.author}`} [${c.createdAt}]:\n${c.body}`).join("\n\n");
+  const prompt = `PR: ${info.title}
+File: ${t.path}${t.line ? `:${t.line}` : ""}${t.isOutdated ? " (outdated: the code moved since the comment)" : ""}
+
+Diff of this file:
+\`\`\`diff
+${fileDiff(diff, t.path).slice(0, 40_000) || "(file not in the diff)"}
+\`\`\`
+
+Thread conversation, oldest first:
+${convo}
+
+Write the reviewer's next reply.`;
+  return suggestThreadReply(pr, info.headRefOid, prompt);
 }

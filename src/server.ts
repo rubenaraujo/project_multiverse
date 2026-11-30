@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { config } from "./config.js";
 import { gh, withHost } from "./gh.js";
 import { getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
-import { addComment, askQuestion, polish, loadPr, removeComment, startReview } from "./service.js";
+import { addComment, askQuestion, polish, loadPr, removeComment, startReview, suggestReply } from "./service.js";
+import { replyToThread, setThreadResolved } from "./threads.js";
 import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveDraft, type NewComment } from "./drafts.js";
 import { isRuleName, readRule, writeRule, RULE_FILES, readRuleSections, writeRuleSections, deleteProfileRules } from "./rules.js";
 import { applyHost, listHosts } from "./hosts.js";
@@ -233,6 +234,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const { path: filePath, ref } = await readBody(req);
     if (!filePath || !ref) return json(res, 400, { error: "path and ref required" });
     return json(res, 200, { content: await getFile(pr, String(filePath), String(ref)) });
+  }
+
+  const tm = /^threads\/([\w-]+)\/(resolve|reply|suggest)$/.exec(sub);
+  if (tm && method === "POST") {
+    const [, threadId, action] = tm;
+    const body = await readBody(req);
+    if (action === "suggest") return json(res, 200, await suggestReply(pr, threadId));
+    if (action === "reply") return json(res, 200, await replyToThread(threadId, String(body.body ?? ""), body.resolve === true));
+    return json(res, 200, await setThreadResolved(threadId, body.resolved !== false));
   }
 
   if (sub === "polish" && method === "POST") return json(res, 200, await polish(pr, await readBody(req)));

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { config } from "./config.js";
 import { getFile, prKey, slug, type PrRef } from "./prs.js";
 import { effectiveSettings, loadSettings } from "./settings.js";
-import { DraftSchema, PolishSchema, buildPolishSystemPrompt, buildSystemPrompt, type DraftOutput, type PolishOutput } from "./prompt.js";
+import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildReplySystemPrompt, buildSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
 
 // An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
 if (process.env.PR_REVIEW_USE_ENV_CLI !== "1") delete process.env.COPILOT_CLI_PATH;
@@ -147,6 +147,20 @@ export async function polishComment(pr: PrRef, headSha: string, prompt: string):
   );
   try {
     return PolishSchema.parse(await session.sendAndWait({ prompt }, PolishSchema, 3 * 60_000));
+  } finally {
+    await c.deleteSession(session.sessionId).catch(() => {});
+  }
+}
+
+/** One-shot suggestion for answering the author in a review thread, in a throwaway session. */
+export async function suggestThreadReply(pr: PrRef, headSha: string, prompt: string): Promise<ReplyOutput> {
+  const c = getClient();
+  const session = await c.createSession(
+    sessionConfig(pr, headSha, await buildReplySystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+  );
+  try {
+    const out = ReplySchema.parse(await session.sendAndWait({ prompt }, ReplySchema, 3 * 60_000));
+    return out;
   } finally {
     await c.deleteSession(session.sessionId).catch(() => {});
   }

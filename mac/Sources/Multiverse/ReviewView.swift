@@ -81,15 +81,24 @@ struct ReviewView: View {
                     .padding(12).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
                 }
-                if let t = store.detail?.threads.filter({ !$0.isResolved }), !t.isEmpty {
-                    Text("Open threads (\(t.count))").font(.headline).padding(.top, 8)
-                    ForEach(t) { ThreadCard(thread: $0) }
-                }
-                if let t = store.detail?.threads.filter(\.isResolved), !t.isEmpty {
-                    DisclosureGroup("Resolved threads (\(t.count))") {
-                        VStack(spacing: 10) { ForEach(t) { ThreadCard(thread: $0) } }.padding(.top, 8)
+                if let threads = store.detail?.threads, let me = store.detail?.me {
+                    let open = threads.filter { !$0.isResolved }
+                        .sorted { $0.hasNewReplies(me: me) && !$1.hasNewReplies(me: me) }
+                    let waiting = open.filter { $0.hasNewReplies(me: me) }.count
+                    if !open.isEmpty {
+                        HStack(spacing: 8) {
+                            Text("Open threads (\(open.count))").font(.headline)
+                            if waiting > 0 { Badge(text: "\(waiting) with new replies", color: Theme.accent, icon: "arrowshape.turn.up.left.fill") }
+                        }.padding(.top, 8)
+                        ForEach(open) { ThreadCard(thread: $0, me: me) }
                     }
-                    .font(.headline).padding(.top, 8)
+                    let resolved = threads.filter(\.isResolved)
+                    if !resolved.isEmpty {
+                        DisclosureGroup("Resolved threads (\(resolved.count))") {
+                            VStack(spacing: 10) { ForEach(resolved) { ThreadCard(thread: $0, me: me) } }.padding(.top, 8)
+                        }
+                        .font(.headline).padding(.top, 8)
+                    }
                 }
             }
             .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
@@ -230,24 +239,6 @@ struct CommentCard: View {
         .confirmationDialog("Delete this comment?", isPresented: $confirmDelete) {
             Button("Delete comment", role: .destructive) { Task { await store.deleteComment(comment) } }
         } message: { Text("It will not be posted. This can't be undone.") }
-    }
-}
-
-struct ThreadCard: View {
-    let thread: ReviewThread
-    var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("\(thread.path):\(thread.line.map(String.init) ?? "?")").font(Theme.mono).foregroundStyle(Theme.info)
-                    if thread.isResolved { Badge(text: thread.resolvedBy.map { "Resolved by \($0)" } ?? "Resolved", color: Theme.accent, icon: "checkmark.circle") }
-                    if thread.isOutdated { Badge(text: "Outdated", color: Theme.muted) }
-                }
-                ForEach(Array(thread.comments.enumerated()), id: \.offset) { _, c in
-                    Text("**\(c.author)**: \(c.body)").font(.callout).textSelection(.enabled)
-                }
-            }
-        }
     }
 }
 

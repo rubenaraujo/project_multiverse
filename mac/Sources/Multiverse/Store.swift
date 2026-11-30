@@ -165,6 +165,8 @@ final class Store {
     var tab: DetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "ui.tab") ?? "") ?? .review { didSet { UserDefaults.standard.set(tab.rawValue, forKey: "ui.tab") } }
     var diffFile: String?
     var toast: String?
+    /// Threads with a close or reply request in flight.
+    var threadBusy: Set<String> = []
 
     var states: [String: PrState] = [:]
     var drafts: [String: DraftInfo] = [:]

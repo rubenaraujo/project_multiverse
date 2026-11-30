@@ -126,3 +126,26 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
         #expect(badgeHelp("Something unknown") == nil)
     }
 }
+
+@Suite struct ThreadReplyTests {
+    private func thread(_ authors: [String], resolved: Bool = false) -> ReviewThread {
+        ReviewThread(id: "T", isResolved: resolved, isOutdated: false, path: "a.swift", line: 1, originalLine: nil, startLine: nil, diffSide: "RIGHT",
+                     comments: authors.map { ThreadComment(author: $0, body: "x", createdAt: "2026-01-01T00:00:00Z") })
+    }
+
+    @Test func repliesAfterMyLastCommentAreNew() {
+        #expect(thread(["me", "bob"]).newReplyIndices(me: "me") == [1])
+        #expect(thread(["me", "bob", "carol"]).newReplyIndices(me: "me") == [1, 2])
+        #expect(thread(["me", "bob", "me"]).newReplyIndices(me: "me").isEmpty)
+        #expect(thread(["me", "bob", "me", "bob"]).newReplyIndices(me: "me") == [3])
+    }
+
+    @Test func threadsIDidNotTakePartInHaveNoNewReplies() {
+        #expect(thread(["bob", "carol"]).newReplyIndices(me: "me").isEmpty)
+    }
+
+    @Test func resolvedThreadsNeverCountAsWaiting() {
+        #expect(thread(["me", "bob"], resolved: true).hasNewReplies(me: "me") == false)
+        #expect(thread(["me", "bob"]).hasNewReplies(me: "me"))
+    }
+}

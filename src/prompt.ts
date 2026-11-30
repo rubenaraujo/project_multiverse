@@ -116,6 +116,35 @@ export const PolishSchema = z.object({
 });
 export type PolishOutput = z.infer<typeof PolishSchema>;
 
+export const ReplySchema = z.object({
+  body: z.string().describe("The exact reply to post in the thread, in the comment language from the user preferences, following the comment style"),
+  resolve: z.boolean().describe("True when the author's answer settles the point and the thread can be closed, false when the discussion should stay open"),
+  note: z.string().nullable().describe("One short sentence in the user's language on why you suggest closing or keeping the thread open, or null"),
+});
+export type ReplyOutput = z.infer<typeof ReplySchema>;
+
+/** System prompt for answering the author's reply in a review thread the user started. */
+export async function buildReplySystemPrompt(repo: string): Promise<string> {
+  const { rules, style, settings } = await promptParts(repo);
+  return `You help a reviewer answer the reply an author left in a pull request review thread. You never post anything.
+
+# Comment style
+${style}
+
+# User preferences (these override the comment style where they conflict)
+${preferencesPrompt(settings)}
+
+# Review rules (to judge whether the point is still valid)
+${stripDisabled(rules)}
+
+# Your task
+- Write the reviewer's next message in the thread, in their voice. Be as short as the style asks; no greetings or filler.
+- Read the newest replies since the reviewer last spoke and answer exactly those. Never invent facts.
+- Use get_file to check the code at the PR head when the author says they fixed or changed something, or when you need to verify a claim.
+- If the author's answer settles the point (fix confirmed, or a reasonable explanation), write a brief acknowledgement and set resolve to true.
+- If the point is not settled (fix missing or wrong, explanation does not hold), explain what is still open and set resolve to false.`;
+}
+
 /** System prompt for rewriting a comment the user wrote, using the same style and preferences as reviews. */
 export async function buildPolishSystemPrompt(repo: string): Promise<string> {
   const { rules, style, settings } = await promptParts(repo);

@@ -89,6 +89,18 @@ struct ReviewThread: Codable, Identifiable, Hashable {
     let comments: [ThreadComment]
 }
 
+struct ReplySuggestion: Codable { let body: String; let resolve: Bool; let note: String? }
+struct ThreadActionResult: Codable { let dryRun: Bool }
+
+extension ReviewThread {
+    /// Indices of replies from other people after your last comment. Empty when you have not taken part.
+    func newReplyIndices(me: String) -> [Int] {
+        guard let mine = comments.lastIndex(where: { $0.author == me }) else { return [] }
+        return ((mine + 1)..<comments.count).filter { comments[$0].author != me }
+    }
+    func hasNewReplies(me: String) -> Bool { !isResolved && !newReplyIndices(me: me).isEmpty }
+}
+
 struct DraftComment: Codable, Identifiable, Hashable {
     let id: String
     var title: String
