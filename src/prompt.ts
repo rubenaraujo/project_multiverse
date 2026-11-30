@@ -129,6 +129,12 @@ export const PolishSchema = z.object({
 });
 export type PolishOutput = z.infer<typeof PolishSchema>;
 
+export const ValidateSchema = z.object({
+  verdict: z.enum(["sound", "partly", "unsupported"]).describe("sound: the code backs the comment; partly: right in part or missing context; unsupported: the code contradicts it or does not show it"),
+  explanation: z.string().describe("Two or three short sentences, in the comment language from the user preferences, saying what the code shows and citing file:line"),
+});
+export type ValidateOutput = z.infer<typeof ValidateSchema>;
+
 export const ReplySchema = z.object({
   body: z.string().describe("The exact reply to post in the thread, in the comment language from the user preferences, following the comment style"),
   resolve: z.boolean().describe("True when the author's answer settles the point and the thread can be closed, false when the discussion should stay open"),
@@ -156,6 +162,23 @@ ${stripDisabled(rules)}
 - Use get_file to check the code at the PR head when the author says they fixed or changed something, or when you need to verify a claim.
 - If the author's answer settles the point (fix confirmed, or a reasonable explanation), write a brief acknowledgement and set resolve to true.
 - If the point is not settled (fix missing or wrong, explanation does not hold), explain what is still open and set resolve to false.`;
+}
+
+/** System prompt for checking a comment the user is about to post against the real code. */
+export async function buildValidateSystemPrompt(repo: string): Promise<string> {
+  const { rules, settings } = await promptParts(repo);
+  return `You check whether a pull request comment a reviewer is about to post is correct. You never post anything.
+
+# User preferences
+${preferencesPrompt(settings)}
+
+# Review rules (context on what this team cares about)
+${stripDisabled(rules)}
+
+# Your task
+- Verify the comment's claim against the code. Use get_file to read the code at the PR head; do not guess.
+- Answer sound only when the code clearly backs the claim, partly when it holds only in some cases or needs context, unsupported when the code contradicts it or does not show it.
+- Say what the code actually shows, citing file:line. Do not rewrite the comment and do not add new criticism.`;
 }
 
 /** System prompt for rewriting a comment the user wrote, using the same style and preferences as reviews. */

@@ -206,6 +206,10 @@ private struct WalkComposer: View {
             }
             TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).frame(height: 70)
                 .padding(6).background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: Radius.s))
+            if anchors.indices.contains(anchor) {
+                let c = anchors[anchor]
+                CommentAssist(text: $text, suggestion: .constant(""), path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT", suggests: false)
+            }
             HStack {
                 if anchors.count > 1 {
                     Picker("On", selection: $anchor) {

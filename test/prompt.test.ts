@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { sandbox } from "./helpers.js";
 
 const sb = await sandbox();
-const { buildReviewPrompt, buildSystemPrompt, buildPolishSystemPrompt, DraftSchema, PolishSchema, ReplySchema } = await import("../src/prompt.js");
+const { buildReviewPrompt, buildSystemPrompt, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, DraftSchema, PolishSchema, ReplySchema } = await import("../src/prompt.js");
 const { preferencesPrompt, sanitize, saveSettings, loadSettings, DEFAULTS } = await import("../src/settings.js");
 const { writeRuleSections, readRuleSections } = await import("../src/rules.js");
 
@@ -50,6 +50,8 @@ test("system prompt contains rules but never switched-off rules", async () => {
   assert.ok(!sys.includes(item.text));
   assert.match(sys, /You never post anything/);
   assert.match(await buildPolishSystemPrompt("acme/shop"), /polish a pull request comment/);
+  assert.match(await buildValidateSystemPrompt("acme/shop"), /Use get_file/);
+  assert.equal(ValidateSchema.safeParse({ verdict: "maybe", explanation: "x" }).success, false);
 });
 
 test("a matching profile adds its instructions to the system prompt", async () => {

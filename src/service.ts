@@ -1,4 +1,4 @@
-import { ask, generateDraft, generateWalkthrough, polishComment, suggestThreadReply, type Progress } from "./ai.js";
+import { ask, generateDraft, generateWalkthrough, polishComment, validateComment, suggestThreadReply, type Progress } from "./ai.js";
 import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
@@ -107,8 +107,7 @@ export interface PolishInput {
   suggestion?: string;
 }
 
-/** Rewrites the user's own comment per the rules, and may propose a code suggestion for the selected lines. */
-export async function polish(pr: PrRef, input: PolishInput) {
+async function commentPrompt(pr: PrRef, input: PolishInput) {
   const body = String(input.body ?? "").trim();
   if (!body) throw new Error("Write a comment first");
   const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
@@ -126,9 +125,21 @@ ${section.slice(0, 60_000) || "(file not in the diff)"}
 The reviewer's comment:
 ${body}
 ${input.side !== "LEFT" && input.suggestion?.trim() ? `\nTheir suggested replacement for the selected lines:\n${input.suggestion}` : ""}`;
-  const out = await polishComment(pr, info.headRefOid, prompt);
+  return { prompt, headSha: info.headRefOid };
+}
+
+/** Rewrites the user's own comment per the rules, and may propose a code suggestion for the selected lines. */
+export async function polish(pr: PrRef, input: PolishInput) {
+  const { prompt, headSha } = await commentPrompt(pr, input);
+  const out = await polishComment(pr, headSha, prompt);
   // A suggestion replaces lines that stay in the file, so it makes no sense on removed (old-side) lines.
   return input.side === "LEFT" ? { ...out, suggestion: null } : out;
+}
+
+/** Checks the user's comment against the real code before they post it. */
+export async function validate(pr: PrRef, input: PolishInput) {
+  const { prompt, headSha } = await commentPrompt(pr, input);
+  return validateComment(pr, headSha, prompt);
 }
 
 /** AI suggestion for answering the newest replies in one of the reviewer's threads. */

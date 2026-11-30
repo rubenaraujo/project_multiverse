@@ -66,6 +66,9 @@ final class API: Sendable {
     func polish(_ p: PendingPr, _ comment: [String: Any]) async throws -> PolishResult {
         try await request("POST", prPath(p, "polish"), body: comment, timeout: 240)
     }
+    func validate(_ p: PendingPr, _ comment: [String: Any]) async throws -> ValidateResult {
+        try await request("POST", prPath(p, "validate"), body: comment, timeout: 240)
+    }
     func deleteComment(_ p: PendingPr, commentId: String) async throws -> Draft {
         (try await request("DELETE", prPath(p, "comments/\(commentId)")) as DraftResponse).draft
     }

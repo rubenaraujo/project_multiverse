@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { config } from "./config.js";
 import { getFile, prKey, slug, type PrRef } from "./prs.js";
 import { effectiveSettings, loadSettings } from "./settings.js";
-import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
+import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, type ValidateOutput, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
 
 // An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
 if (process.env.PR_REVIEW_USE_ENV_CLI !== "1") delete process.env.COPILOT_CLI_PATH;
@@ -149,6 +149,19 @@ export async function polishComment(pr: PrRef, headSha: string, prompt: string):
   );
   try {
     return PolishSchema.parse(await session.sendAndWait({ prompt }, PolishSchema, 3 * 60_000));
+  } finally {
+    await c.deleteSession(session.sessionId).catch(() => {});
+  }
+}
+
+/** One-shot check of a user-written comment against the code, in a throwaway session. */
+export async function validateComment(pr: PrRef, headSha: string, prompt: string): Promise<ValidateOutput> {
+  const c = getClient();
+  const session = await c.createSession(
+    sessionConfig(pr, headSha, await buildValidateSystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+  );
+  try {
+    return ValidateSchema.parse(await session.sendAndWait({ prompt }, ValidateSchema, 3 * 60_000));
   } finally {
     await c.deleteSession(session.sessionId).catch(() => {});
   }

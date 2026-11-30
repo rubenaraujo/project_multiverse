@@ -254,6 +254,7 @@ struct DraftInfo: Codable, Hashable {
 }
 
 struct PolishResult: Codable { let body: String; let suggestion: String?; let note: String? }
+struct ValidateResult: Codable { let verdict: String; let explanation: String }
 
 struct CopilotAuth: Decodable, Equatable {
     var isAuthenticated: Bool

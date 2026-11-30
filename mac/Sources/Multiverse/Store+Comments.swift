@@ -43,6 +43,13 @@ extension Store {
                                          "body": body, "suggestion": suggestion])
     }
 
+    /// Asks the AI whether the comment you are about to post holds up against the code.
+    func validate(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String) async throws -> ValidateResult {
+        guard let pr = selected else { throw APIError(message: "No PR selected") }
+        return try await api.validate(pr, ["path": path, "line": line, "startLine": startLine as Any, "side": side,
+                                           "body": body, "suggestion": suggestion])
+    }
+
     func deleteComment(_ c: DraftComment) async {
         guard let pr = selected else { return }
         do { apply(try await api.deleteComment(pr, commentId: c.id), to: pr.id) } catch { show(error.localizedDescription) }

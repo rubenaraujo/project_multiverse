@@ -352,9 +352,6 @@ struct NewCommentSheet: View {
     @State private var blocker = false
     @State private var error: String?
     @State private var saving = false
-    @State private var polishing = false
-    @State private var note: String?
-    @State private var before: (text: String, suggestion: String)?
 
     private var files: [String] {
         store.detail?.diff.split(separator: "\n").compactMap { $0.hasPrefix("+++ b/") ? String($0.dropFirst(6)) : nil } ?? []
@@ -389,24 +386,9 @@ struct NewCommentSheet: View {
             if !rangeOK { Label("The first line must be before the last line.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.danger) }
             else { Text("Lines refer to the file after the PR. To comment on removed lines, select them in the Diff tab.").font(.caption).foregroundStyle(Theme.muted) }
 
-            HStack {
-                Text("Comment").font(.subheadline).foregroundStyle(Theme.muted)
-                Spacer()
-                if before != nil {
-                    Button("Undo rewrite") {
-                        if let b = before { text = b.text; suggestion = b.suggestion; note = nil; before = nil }
-                    }.buttonStyle(.borderless).font(.caption)
-                }
-                Button { Task { await rewrite() } } label: {
-                    if polishing { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Rewriting…") } }
-                    else { Label("Rewrite with AI", systemImage: "sparkles") }
-                }
-                .buttonStyle(.bordered).disabled(!hasText || !(line ?? 0 > 0) || path.isEmpty || polishing)
-                .help("Rewrites your comment following your review rules and style, and may suggest a code change")
-            }
+            Text("Comment").font(.subheadline).foregroundStyle(Theme.muted)
             TextEditor(text: $text).font(.body) .editorField().frame(minHeight: 120)
                 .accessibilityLabel("Comment")
-            if let note { Label(note, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.info) }
             if side == "LEFT" {
                 Label("You are commenting on removed lines, so there is nothing to replace: code suggestions are off.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(Theme.muted)
@@ -415,6 +397,7 @@ struct NewCommentSheet: View {
                 TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 70)
                     .accessibilityLabel("Suggested code")
             }
+            CommentAssist(text: $text, suggestion: $suggestion, path: path, line: last, startLine: startForServer, side: side)
             Toggle("Blocker (must be fixed before merging)", isOn: $blocker)
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Theme.danger) }
             HStack {
@@ -430,22 +413,10 @@ struct NewCommentSheet: View {
                         if error == nil { dismiss() }
                     }
                 }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || saving || polishing)
+                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || saving)
             }
         }
         .padding(20).frame(width: 620).background(Theme.surface)
-    }
-
-    private func rewrite() async {
-        polishing = true; error = nil
-        defer { polishing = false }
-        do {
-            let r = try await store.polish(path: path, line: last, startLine: startForServer, side: side, body: text, suggestion: side == "LEFT" ? "" : suggestion)
-            before = (text, suggestion)
-            text = r.body
-            suggestion = side == "LEFT" ? "" : (r.suggestion ?? "")
-            note = r.note
-        } catch { self.error = error.localizedDescription }
     }
 }
 

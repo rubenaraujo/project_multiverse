@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.9.0]
+
+- New "Check with AI" when you write a comment: it reads the code and says whether what you wrote is backed by it, partly right, or not supported, citing file and line. Available in the Diff comment form and in the Walkthrough doubt/problem form.
+- "Rewrite with AI" is now in the Walkthrough form too, and in both places the rewrite is only a proposal: choose "Use this" or "Keep mine" (replaces the old "Undo rewrite").
+
 ## [1.8.0]
 
 - Walkthrough: "I have a doubt" and "Problem" now open a small form to write the comment, anchored to the code the step cites (pick the line if there are several). It lands in Review as your comment: a doubt as optional, a problem as a blocker.
