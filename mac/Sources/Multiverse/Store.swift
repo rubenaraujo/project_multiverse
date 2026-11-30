@@ -386,7 +386,10 @@ final class Store {
         } catch { show(error.localizedDescription) }
     }
 
-    func show(_ message: String) {
+    var toastIsError = true
+
+    func show(_ message: String, error: Bool = true) {
+        toastIsError = error
         toast = message
         Task { try? await Task.sleep(for: .seconds(6)); if toast == message { toast = nil } }
     }

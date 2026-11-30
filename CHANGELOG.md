@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.2.1]
+
+- Fix: success messages (thread resolved, reply posted, review cancelled) no longer look like errors; they are green with a check icon, errors keep red with a warning icon.
+
 ## [1.2.0]
 
 - Review tab: replies to your threads are drafted by the AI automatically, once per new reply. Each thread shows a "Suggested reply" with Send, Send & resolve and Edit; Reply and Resolve stay available.

@@ -90,7 +90,7 @@ extension Store {
             pendingSend = PendingSend(prTitle: pr.title, event: event, deadline: deadline)
             while Date() < deadline, !sendCancelled { try? await Task.sleep(for: .milliseconds(200)) }
             pendingSend = nil
-            if sendCancelled { show("Not sent"); return nil }
+            if sendCancelled { show("Not sent", error: false); return nil }
         }
         do {
             let r = try await api.submit(pr, event: event, body: body, resolve: resolve, dryRun: dry)

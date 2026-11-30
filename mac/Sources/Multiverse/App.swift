@@ -124,8 +124,9 @@ struct RootView: View {
         .task { store.updater.start() }
         .overlay(alignment: .bottom) {
             if let t = store.toast {
-                Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
-                    .floatingPanel(tint: Theme.danger)
+                Label(t, systemImage: store.toastIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
+                    .floatingPanel(tint: store.toastIsError ? Theme.danger : Theme.accent)
                     .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
             }

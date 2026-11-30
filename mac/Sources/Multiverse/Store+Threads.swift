@@ -8,7 +8,7 @@ extension Store {
         defer { threadBusy.remove(t.id) }
         do {
             let r = try await api.resolveThread(pr, id: t.id, resolved: resolved)
-            show(r.dryRun ? "Dry run: nothing was sent to GitHub." : (resolved ? "Thread resolved." : "Thread reopened."))
+            show(r.dryRun ? "Dry run: nothing was sent to GitHub." : (resolved ? "Thread resolved." : "Thread reopened."), error: false)
             if !r.dryRun { await reload(pr) }
         } catch { show(error.localizedDescription) }
     }
@@ -20,7 +20,7 @@ extension Store {
         defer { threadBusy.remove(t.id) }
         do {
             let r = try await api.replyToThread(pr, id: t.id, body: body, resolve: resolve)
-            show(r.dryRun ? "Dry run: nothing was sent to GitHub." : (resolve ? "Reply posted and thread resolved." : "Reply posted."))
+            show(r.dryRun ? "Dry run: nothing was sent to GitHub." : (resolve ? "Reply posted and thread resolved." : "Reply posted."), error: false)
             if !r.dryRun { await reload(pr) }
             return nil
         } catch { return error.localizedDescription }

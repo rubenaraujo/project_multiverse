@@ -25,7 +25,7 @@ extension Store {
         guard state(pr.id).phase == .running else { return }
         states[pr.id]?.cancelled = true
         states[pr.id]?.step = "Cancelling"
-        Task { try? await api.cancelReview(pr); show("Review of #\(pr.number) cancelled") }
+        Task { try? await api.cancelReview(pr); show("Review of #\(pr.number) cancelled", error: false) }
     }
 
     func reviewSelection() {
