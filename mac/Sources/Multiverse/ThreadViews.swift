@@ -23,7 +23,36 @@ struct ThreadCard: View {
                 ForEach(Array(thread.comments.enumerated()), id: \.offset) { i, c in
                     commentRow(c, isNew: newIdx.contains(i))
                 }
-                if composing { composer } else { actions }
+                if composing { composer } else { suggestionBlock; actions }
+            }
+        }
+        .task(id: store.suggestionKey(thread)) { await store.autoSuggest(for: thread, me: me) }
+    }
+
+    private var key: String { store.suggestionKey(thread) }
+    private var ready: ReplySuggestion? { thread.isResolved ? nil : store.replySuggestions[key] }
+
+    /// The AI's proposed answer to the author's new reply; accept, edit, or ignore it.
+    @ViewBuilder private var suggestionBlock: some View {
+        if !thread.isResolved && !newIdx.isEmpty {
+            if let s = ready {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Suggested reply", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.info)
+                    Text(s.body).font(.callout).textSelection(.enabled)
+                    if let n = s.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
+                    HStack(spacing: 8) {
+                        Button { Task { await send(body: s.body, resolve: false) } } label: { Label("Send", systemImage: "paperplane") }
+                            .prominent(!s.resolve).disabled(busy)
+                        Button { Task { await send(body: s.body, resolve: true) } } label: { Label("Send & resolve", systemImage: "checkmark.circle") }
+                            .prominent(s.resolve).tint(Theme.accent).disabled(busy)
+                        Button { draft = s.body; suggestion = s; composing = true } label: { Label("Edit", systemImage: "pencil") }
+                            .buttonStyle(.bordered).disabled(busy)
+                    }
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.info.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.m))
+            } else if store.replySuggesting.contains(key) {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drafting a reply…").font(.callout).foregroundStyle(Theme.muted) }
             }
         }
     }
@@ -64,9 +93,11 @@ struct ThreadCard: View {
                     .buttonStyle(.bordered).disabled(busy)
             } else {
                 let waiting = !newIdx.isEmpty
-                Button { composing = true; Task { await suggest() } } label: { Label("Suggest reply", systemImage: "sparkles") }
-                    .prominent(waiting).disabled(busy)
-                    .help("The AI reads the new replies and the code, and drafts your answer")
+                if ready == nil && !store.replySuggesting.contains(key) {
+                    Button { composing = true; Task { await suggest() } } label: { Label("Suggest reply", systemImage: "sparkles") }
+                        .prominent(waiting).disabled(busy)
+                        .help("The AI reads the thread and the code, and drafts your answer")
+                }
                 Button { composing = true } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                     .buttonStyle(.bordered).disabled(busy)
                 Button { Task { await store.setThread(thread, resolved: true) } } label: { Label("Resolve", systemImage: "checkmark.circle") }
@@ -110,15 +141,17 @@ struct ThreadCard: View {
         suggesting = true; error = nil
         defer { suggesting = false }
         do {
-            let s = try await store.suggestReply(for: thread)
+            let s = try await store.suggestReply(for: thread, force: suggestion != nil)
             suggestion = s
             draft = s.body
         } catch { self.error = error.localizedDescription }
     }
 
-    private func send(resolve: Bool) async {
+    private func send(resolve: Bool) async { await send(body: draft, resolve: resolve) }
+
+    private func send(body: String, resolve: Bool) async {
         error = nil
-        if let e = await store.reply(to: thread, body: draft, resolve: resolve) { error = e; return }
+        if let e = await store.reply(to: thread, body: body, resolve: resolve) { store.show(e); error = e; return }
         composing = false; draft = ""; suggestion = nil
     }
 }

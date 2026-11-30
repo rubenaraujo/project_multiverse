@@ -26,8 +26,25 @@ extension Store {
         } catch { return error.localizedDescription }
     }
 
-    func suggestReply(for t: ReviewThread) async throws -> ReplySuggestion {
+    func suggestionKey(_ t: ReviewThread) -> String { "\(t.id):\(t.comments.count)" }
+
+    func suggestReply(for t: ReviewThread, force: Bool = false) async throws -> ReplySuggestion {
+        let key = suggestionKey(t)
+        if !force, let s = replySuggestions[key] { return s }
         guard let pr = selected else { throw APIError(message: "No PR selected") }
-        return try await api.suggestReply(pr, id: t.id)
+        replySuggesting.insert(key)
+        defer { replySuggesting.remove(key) }
+        let s = try await api.suggestReply(pr, id: t.id)
+        replySuggestions[key] = s
+        replySuggestFailed.remove(key)
+        return s
+    }
+
+    /// Drafts an answer in the background for an open thread the author replied to, once per reply.
+    func autoSuggest(for t: ReviewThread, me: String) async {
+        let key = suggestionKey(t)
+        guard !t.isResolved, t.hasNewReplies(me: me), replySuggestions[key] == nil,
+              !replySuggesting.contains(key), !replySuggestFailed.contains(key) else { return }
+        do { _ = try await suggestReply(for: t) } catch { replySuggestFailed.insert(key) }
     }
 }

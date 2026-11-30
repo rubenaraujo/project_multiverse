@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case pullRequests = "Pull requests", sources = "PR sources", profiles = "Profiles", rules = "Review rules", style = "Review style", account = "Account", transfer = "Import / Export", model = "AI model", posting = "Posting"
+    case pullRequests = "Pull requests", sources = "PR sources", profiles = "Profiles", rules = "Review rules", style = "Review style", account = "Account", transfer = "Import / Export", model = "AI model", posting = "Posting", about = "About & updates"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -15,6 +15,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .transfer: "arrow.up.arrow.down.square"
         case .model: "cpu"
         case .posting: "paperplane"
+        case .about: "arrow.down.circle"
         }
     }
 }
@@ -32,6 +33,7 @@ extension SettingsPane {
         case .transfer: "backup xml export import share"
         case .model: "gpt claude parallel concurrency reviews"
         case .posting: "dry run live approve submit undo delay write"
+        case .about: "version update upgrade release auto install"
         }
     }
 }
@@ -77,6 +79,7 @@ struct SettingsView: View {
                     case .transfer: TransferPane()
                     case .model: ModelPane()
                     case .posting: PostingPane()
+                    case .about: AboutPane()
                     }
                 }
             }
@@ -482,5 +485,49 @@ private struct TransferPane: View {
             await model.store?.reloadAfterSettings()
             message = ("Imported \(r.rules) rules in \(r.sections) sections, plus settings.", true)
         } catch { message = (error.localizedDescription, false) }
+    }
+}
+
+
+private struct AboutPane: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        @Bindable var u = store.updater
+        Pane(title: "About & updates", subtitle: "Which version is installed, and whether it keeps itself up to date.") {
+            Group2(title: "Installed version") {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Multiverse \(Updater.version)").font(.title3.weight(.semibold))
+                    if !Updater.build.isEmpty { Text("build \(Updater.build)").foregroundStyle(Theme.muted) }
+                }
+                status
+            }
+            Group2(title: "Automatic updates", help: "Checks GitHub for a new release every few hours and downloads it in the background. The app only restarts when you choose to; it uses your GitHub CLI login (gh).") {
+                Toggle("Keep Multiverse up to date", isOn: $u.enabled).toggleStyle(.switch).tint(Theme.accent)
+                HStack(spacing: 8) {
+                    Button("Check now") { Task { await store.updater.check(automatic: true) } }
+                        .buttonStyle(.bordered).disabled(isBusy)
+                    if let v = u.readyVersion {
+                        Button("Restart to install \(v)") { store.updater.installAndRestart() }.prominent(true)
+                    }
+                }
+            }
+        }
+    }
+
+    private var isBusy: Bool {
+        switch store.updater.state { case .checking, .downloading: true; default: false }
+    }
+
+    @ViewBuilder private var status: some View {
+        let u = store.updater
+        switch u.state {
+        case .idle: Text(u.enabled ? "Update checks are on." : "Update checks are off.").foregroundStyle(Theme.muted)
+        case .checking: HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…") }.foregroundStyle(Theme.muted)
+        case .upToDate: Label("You have the latest version.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+        case .downloading(let v): HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Downloading \(v)…") }.foregroundStyle(Theme.muted)
+        case .ready(let v): Label("Version \(v) is ready to install.", systemImage: "arrow.down.circle.fill").foregroundStyle(Theme.info)
+        case .failed(let e): Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+        }
     }
 }

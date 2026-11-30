@@ -149,3 +149,12 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
         #expect(thread(["me", "bob"]).hasNewReplies(me: "me"))
     }
 }
+
+@Suite struct UpdaterTests {
+    @Test func versionComparison() {
+        #expect(Updater.isNewer("v1.2.0", than: "1.1.9"))
+        #expect(Updater.isNewer("1.10.0", than: "1.9.0"))
+        #expect(!Updater.isNewer("1.1.0", than: "1.1.0"))
+        #expect(!Updater.isNewer("1.0.9", than: "1.1.0"))
+    }
+}

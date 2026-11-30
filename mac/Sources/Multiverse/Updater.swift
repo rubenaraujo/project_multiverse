@@ -1,0 +1,176 @@
+import AppKit
+import Foundation
+
+/// Checks the GitHub releases of this app (through the `gh` CLI, since the repo is private), downloads a newer DMG,
+/// and swaps the installed app once the user chooses to restart.
+@MainActor @Observable
+final class Updater {
+    enum State: Equatable {
+        case idle, checking, upToDate
+        case downloading(String)
+        case ready(String)
+        case failed(String)
+    }
+
+    static let repo = "rubenaraujo/project_multiverse"
+    private static let enabledKey = "autoUpdate"
+
+    var state: State = .idle
+    var lastChecked: Date?
+    var enabled: Bool = UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+            enabled ? startTimer() : stopTimer()
+        }
+    }
+
+    private var staged: URL?
+    private var timer: Task<Void, Never>?
+
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev" }
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "" }
+    private static var appURL: URL { Bundle.main.bundleURL }
+    /// Only apps installed in an Applications folder are replaced; a dev build next to the sources never is.
+    var canInstall: Bool {
+        let p = Self.appURL.path
+        return p.hasSuffix(".app") && (p.hasPrefix("/Applications/") || p.hasPrefix(NSHomeDirectory() + "/Applications/"))
+    }
+    var readyVersion: String? { if case .ready(let v) = state { v } else { nil } }
+
+    func start() {
+        if enabled { startTimer() }
+    }
+
+    private func startTimer() {
+        timer?.cancel()
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            while !Task.isCancelled {
+                await self?.check(automatic: true)
+                try? await Task.sleep(for: .seconds(6 * 3600))
+            }
+        }
+    }
+
+    private func stopTimer() { timer?.cancel(); timer = nil }
+
+    /// Looks for a newer release. When `automatic`, a newer one is also downloaded so it is ready to install.
+    func check(automatic: Bool = false) async {
+        switch state { case .checking, .downloading: return; default: break }
+        guard canInstall else { state = .failed("This is a development build; updates only apply to the installed app."); return }
+        state = .checking
+        do {
+            let latest = try await Self.latestTag()
+            lastChecked = .now
+            guard Self.isNewer(latest, than: Self.version) else { state = .upToDate; return }
+            if case .ready(let v) = state, v == latest { return }
+            try await download(tag: latest)
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Replaces the installed app with the downloaded one and reopens it.
+    func installAndRestart() {
+        guard let staged, readyVersion != nil else { return }
+        let target = Self.appURL.path
+        let script = """
+        while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.3; done
+        for i in $(seq 1 40); do lsof -ti tcp:4317 >/dev/null 2>&1 || break; sleep 0.5; done
+        rm -rf "\(target)" && ditto "\(staged.path)/Multiverse.app" "\(target)" && xattr -cr "\(target)"
+        open "\(target)"
+        rm -rf "\(staged.deletingLastPathComponent().path)"
+        """
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", script]
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { state = .failed(error.localizedDescription); return }
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Release lookup and download
+
+    private struct Release: Decodable { let tagName: String }
+
+    private static func latestTag() async throws -> String {
+        let out = try await gh(["release", "view", "--repo", repo, "--json", "tagName"])
+        guard let r = try? JSONDecoder().decode(Release.self, from: Data(out.utf8)) else { throw UpdateError("Could not read the latest release.") }
+        return r.tagName
+    }
+
+    private func download(tag: String) async throws {
+        let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        state = .downloading(v)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("multiverse-update-\(v)")
+        try? FileManager.default.removeItem(at: dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        _ = try await Self.gh(["release", "download", tag, "--repo", Self.repo, "--pattern", "Multiverse-*", "--dir", dir.path])
+
+        let dmg = dir.appendingPathComponent("Multiverse-\(v).dmg")
+        let sumFile = dir.appendingPathComponent("Multiverse-\(v).dmg.sha256")
+        guard FileManager.default.fileExists(atPath: dmg.path) else { throw UpdateError("The release has no DMG.") }
+        if let expected = try? String(contentsOf: sumFile, encoding: .utf8).split(separator: " ").first {
+            let actual = try await Self.run("/usr/bin/shasum", ["-a", "256", dmg.path]).split(separator: " ").first
+            guard actual == expected else { throw UpdateError("The download is corrupted (checksum mismatch).") }
+        }
+
+        let mount = dir.appendingPathComponent("mnt")
+        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        _ = try await Self.run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, dmg.path])
+        let stage = dir.appendingPathComponent("stage")
+        do {
+            try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+            _ = try await Self.run("/usr/bin/ditto", [mount.appendingPathComponent("Multiverse.app").path, stage.appendingPathComponent("Multiverse.app").path])
+        } catch {
+            _ = try? await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+            throw error
+        }
+        _ = try? await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+        staged = stage
+        state = .ready(v)
+    }
+
+    // MARK: Helpers
+
+    struct UpdateError: LocalizedError {
+        let errorDescription: String?
+        init(_ m: String) { errorDescription = m }
+    }
+
+    nonisolated static func isNewer(_ a: String, than b: String) -> Bool {
+        func parts(_ s: String) -> [Int] { s.trimmingCharacters(in: CharacterSet(charactersIn: "v")).split(separator: ".").map { Int($0) ?? 0 } }
+        let x = parts(a), y = parts(b)
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l > r }
+        }
+        return false
+    }
+
+    private static func gh(_ args: [String]) async throws -> String {
+        guard let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+        else { throw UpdateError("The GitHub CLI (gh) is needed to check for updates. Install it and run `gh auth login`.") }
+        return try await run(path, args, env: ["GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1"])
+    }
+
+    private nonisolated static func run(_ exe: String, _ args: [String], env: [String: String] = [:]) async throws -> String {
+        try await Task.detached {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: exe)
+            p.arguments = args
+            p.environment = ProcessInfo.processInfo.environment.merging(env) { $1 }
+            let out = Pipe(), err = Pipe()
+            p.standardOutput = out; p.standardError = err
+            try p.run()
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            let errData = err.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            guard p.terminationStatus == 0 else {
+                let msg = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                throw UpdateError(msg.isEmpty ? "\((exe as NSString).lastPathComponent) failed." : msg)
+            }
+            return String(decoding: data, as: UTF8.self)
+        }.value
+    }
+}

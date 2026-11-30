@@ -131,7 +131,12 @@ struct SidebarView: View {
                 }
             }
             Spacer()
-            if !store.refreshing { Text("Press ? for shortcuts") }
+            if let v = store.updater.readyVersion {
+                Button("Update to \(v)") { store.updater.installAndRestart() }
+                    .buttonStyle(.link).help("Restart Multiverse and install version \(v)")
+            } else if !store.refreshing {
+                Text("v\(Updater.version)").help("Installed version. Press ? for shortcuts.")
+            }
         }
         .animation(Motion.quick, value: store.refreshing)
         .font(.caption).foregroundStyle(Theme.muted)

@@ -21,6 +21,10 @@ cd mac && ./make-app.sh && open Multiverse.app   # dev app; finds the backend by
 npm test && npm run typecheck
 ```
 
+## Updates
+
+The app checks its GitHub releases every few hours (through `gh`, since the repo is private), downloads the new DMG in the background and shows "Update to X" in the sidebar footer; clicking it swaps the installed app and restarts. Settings > About & updates shows the installed version and turns this off. Only apps in `/Applications` update themselves.
+
 ## Releases and versioning
 
 `VERSION` is the single source of truth (semver). `make-app.sh` writes it to `CFBundleShortVersionString` and the commit count to `CFBundleVersion`; keep `package.json` `version` equal to it. See `CHANGELOG.md`.
@@ -114,7 +118,7 @@ Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh inter
 - The Submit tab warns before posting (approve with blockers, request changes without blockers, undecided comments, stale draft).
 - Click a comment's `path:line` to jump to and highlight the diff line; "Show in review" in the diff jumps back.
 - Approve or comment without an AI review: the **Approve** button in the PR header, or the Submit tab, which works without a draft. Once you submit for real, the PR leaves "Needs attention" until new commits arrive or the author answers you again.
-- **Threads** (Review tab): open threads with replies since your last comment are highlighted and sorted first. Each thread can be answered (write it or "Suggest reply" for an AI draft that also recommends closing), resolved, or reopened. Posting honours dry run.
+- **Threads** (Review tab): open threads with replies since your last comment are highlighted and sorted first. The AI drafts an answer to each new reply automatically (it also says whether to close the thread); send it, send & resolve, edit it, write your own, or just resolve. Resolved threads can be reopened. Posting honours dry run.
 - **Author replied**: a PR also needs your attention when its author has dealt with **all** your open review threads (answered each one or resolved it) and you have not replied or submitted a review since. One thread still unanswered keeps the badge away, even without new commits. It shows an "Author replied" badge and notifies once per new reply. Needs "PRs I reviewed before" enabled in PR sources.
 - "Ready to merge" chip: approved, checks passing and no conflicts (GitHub `mergeStateStatus` is `CLEAN`). Conflicts and "behind base" are flagged too.
 - Single-key shortcuts (ignored while typing): `n`/`p` next/previous PR, `1`–`4` tabs, `/` quick open, `⇧A` approve, `?` help. In Review: `j`/`k` move between comments, `a` accept, `d` drop, `o` open in the diff.

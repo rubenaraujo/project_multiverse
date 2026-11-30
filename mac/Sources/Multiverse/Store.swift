@@ -56,6 +56,7 @@ struct PendingSend: Equatable {
 final class Store {
     let api = API()
     let backend = Backend()
+    let updater = Updater()
 
     var startup: String? = "Starting backend…"
     var fatal: String?
@@ -167,6 +168,10 @@ final class Store {
     var toast: String?
     /// Threads with a close or reply request in flight.
     var threadBusy: Set<String> = []
+    /// AI reply drafts, keyed by thread id and comment count so a newer reply asks again.
+    var replySuggestions: [String: ReplySuggestion] = [:]
+    var replySuggesting: Set<String> = []
+    var replySuggestFailed: Set<String> = []
 
     var states: [String: PrState] = [:]
     var drafts: [String: DraftInfo] = [:]

@@ -121,6 +121,7 @@ struct RootView: View {
                 MainView()
             }
         }
+        .task { store.updater.start() }
         .overlay(alignment: .bottom) {
             if let t = store.toast {
                 Text(t).font(.callout).padding(.horizontal, 14).padding(.vertical, 10)

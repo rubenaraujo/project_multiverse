@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.2.0]
+
+- Review tab: replies to your threads are drafted by the AI automatically, once per new reply. Each thread shows a "Suggested reply" with Send, Send & resolve and Edit; Reply and Resolve stay available.
+- Auto-update: checks the GitHub releases every few hours, downloads the new version in the background and installs it when you click "Update to X" (sidebar footer or Settings > About & updates). It can be turned off there. Needs the `gh` CLI logged in to github.com.
+- The installed version is shown in the sidebar footer and in Settings > About & updates.
+
 ## [1.1.0]
 
 - Review tab: open threads can be resolved (and resolved ones reopened) and replied to without leaving the app.
