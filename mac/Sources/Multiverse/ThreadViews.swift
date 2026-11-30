@@ -12,6 +12,7 @@ struct ThreadCard: View {
     @State private var suggesting = false
     @State private var error: String?
 
+    private var mine: Bool { thread.isMine(me: me) }
     private var newIdx: Set<Int> { Set(thread.newReplyIndices(me: me)) }
     private var busy: Bool { store.threadBusy.contains(thread.id) }
     private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -26,6 +27,7 @@ struct ThreadCard: View {
                 if composing { composer } else { suggestionBlock; actions }
             }
         }
+        .opacity(mine ? 1 : 0.8)
         .task(id: store.suggestionKey(thread)) { await store.autoSuggest(for: thread, me: me) }
     }
 
@@ -34,7 +36,7 @@ struct ThreadCard: View {
 
     /// The AI's proposed answer to the author's new reply; accept, edit, or ignore it.
     @ViewBuilder private var suggestionBlock: some View {
-        if !thread.isResolved && !newIdx.isEmpty {
+        if mine && !thread.isResolved && !newIdx.isEmpty {
             if let s = ready {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Suggested reply", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.info)
@@ -60,6 +62,7 @@ struct ThreadCard: View {
     private var header: some View {
         HStack(spacing: 6) {
             Text("\(thread.path):\(thread.line.map(String.init) ?? "?")").font(Theme.mono).foregroundStyle(Theme.info)
+            if !mine { Badge(text: "Started by \(thread.starter)", color: Theme.muted, icon: "person.fill", help: "Another reviewer's thread, not yours") }
             if thread.isResolved { Badge(text: thread.resolvedBy.map { "Resolved by \($0)" } ?? "Resolved", color: Theme.accent, icon: "checkmark.circle") }
             if thread.isOutdated { Badge(text: "Outdated", color: Theme.muted) }
             if !newIdx.isEmpty && !thread.isResolved {
@@ -74,6 +77,7 @@ struct ThreadCard: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(c.author == me ? "You" : c.author).font(.callout.weight(.semibold))
+                if c.author != me { Badge(text: c.author == store.detail?.info.author.login ? "Author" : "Reviewer", color: c.author == store.detail?.info.author.login ? Theme.info : Theme.muted) }
                 if let d = ISO8601DateFormatter().date(from: c.createdAt) {
                     Text(d.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -93,7 +97,7 @@ struct ThreadCard: View {
                     .buttonStyle(.bordered).disabled(busy)
             } else {
                 let waiting = !newIdx.isEmpty
-                if ready == nil && !store.replySuggesting.contains(key) {
+                if mine && ready == nil && !store.replySuggesting.contains(key) {
                     Button { composing = true; Task { await suggest() } } label: { Label("Suggest reply", systemImage: "sparkles") }
                         .prominent(waiting).disabled(busy)
                         .help("The AI reads the thread and the code, and drafts your answer")

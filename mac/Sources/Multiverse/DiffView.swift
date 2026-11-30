@@ -571,6 +571,7 @@ private struct InlineComment: View {
 
 /// An existing review thread on GitHub (yours or somebody else's), shown under its line.
 private struct ThreadInline: View {
+    @Environment(Store.self) private var store
     let thread: ReviewThread
     let me: String
 
@@ -579,6 +580,7 @@ private struct ThreadInline: View {
             HStack(spacing: 6) {
                 Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(Theme.muted)
                 Text(thread.line == nil && thread.originalLine != nil ? "Line \(thread.originalLine!)" : "Review thread").font(.caption).foregroundStyle(Theme.muted)
+                if !thread.isMine(me: me) { Badge(text: "Started by \(thread.starter)", color: Theme.muted, icon: "person.fill", help: "Another reviewer's thread, not yours") }
                 if thread.isResolved { Badge(text: "Resolved", color: Theme.accent, icon: "checkmark.circle") }
                 if thread.isOutdated { Badge(text: "Outdated", color: Theme.warning) }
                 Spacer()
@@ -590,13 +592,15 @@ private struct ThreadInline: View {
                     HStack(spacing: 6) {
                         Text(c.author).font(.callout.weight(.semibold))
                         if c.author == me { Badge(text: "You", color: Theme.info) }
+                        else if c.author == store.detail?.info.author.login { Badge(text: "Author", color: Theme.info) }
+                        else { Badge(text: "Reviewer", color: Theme.muted) }
                     }
                     Text(c.body).font(.callout).textSelection(.enabled)
                 }
                 .padding(12)
             }
         }
-        .opacity(thread.isResolved ? 0.7 : 1)
+        .opacity(thread.isResolved || !thread.isMine(me: me) ? 0.75 : 1)
         .frame(maxWidth: 760, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.border))

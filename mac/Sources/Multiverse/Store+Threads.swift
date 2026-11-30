@@ -43,7 +43,7 @@ extension Store {
     /// Drafts an answer in the background for an open thread the author replied to, once per reply.
     func autoSuggest(for t: ReviewThread, me: String) async {
         let key = suggestionKey(t)
-        guard !t.isResolved, t.hasNewReplies(me: me), replySuggestions[key] == nil,
+        guard !t.isResolved, t.isMine(me: me), t.hasNewReplies(me: me), replySuggestions[key] == nil,
               !replySuggesting.contains(key), !replySuggestFailed.contains(key) else { return }
         do { _ = try await suggestReply(for: t) } catch { replySuggestFailed.insert(key) }
     }

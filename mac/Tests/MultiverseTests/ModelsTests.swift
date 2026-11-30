@@ -140,6 +140,12 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
         #expect(thread(["me", "bob", "me", "bob"]).newReplyIndices(me: "me") == [3])
     }
 
+    @Test func onlyThreadsIStartedAreMine() {
+        #expect(thread(["me", "bob"]).isMine(me: "me"))
+        #expect(!thread(["bob", "me"]).isMine(me: "me"))
+        #expect(thread(["bob", "me", "bob"]).newReplyIndices(me: "me").isEmpty)
+    }
+
     @Test func threadsIDidNotTakePartInHaveNoNewReplies() {
         #expect(thread(["bob", "carol"]).newReplyIndices(me: "me").isEmpty)
     }

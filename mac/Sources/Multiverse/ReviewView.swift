@@ -5,6 +5,7 @@ struct ReviewView: View {
     @State private var editing: DraftComment?
     @State private var asking: DraftComment?
     @State private var adding = false
+    @AppStorage("ui.showOtherThreads") private var showOthers = false
     @State private var severity = "all"
     @State private var byFile = false
 
@@ -82,8 +83,10 @@ struct ReviewView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
                 }
                 if let threads = store.detail?.threads, let me = store.detail?.me {
-                    let open = threads.filter { !$0.isResolved }
-                        .sorted { $0.hasNewReplies(me: me) && !$1.hasNewReplies(me: me) }
+                    let others = threads.filter { !$0.isMine(me: me) }
+                    let shown = showOthers ? threads : threads.filter { $0.isMine(me: me) }
+                    let open = shown.filter { !$0.isResolved }
+                        .sorted { rank($0, me) < rank($1, me) }
                     let waiting = open.filter { $0.hasNewReplies(me: me) }.count
                     if !open.isEmpty {
                         HStack(spacing: 8) {
@@ -92,7 +95,12 @@ struct ReviewView: View {
                         }.padding(.top, 8)
                         ForEach(open) { ThreadCard(thread: $0, me: me) }
                     }
-                    let resolved = threads.filter(\.isResolved)
+                    if !others.isEmpty {
+                        Toggle(isOn: $showOthers) {
+                            Text("Show threads from other reviewers (\(others.count))").font(.callout).foregroundStyle(Theme.muted)
+                        }.toggleStyle(.switch).controlSize(.small).padding(.top, 4)
+                    }
+                    let resolved = shown.filter(\.isResolved)
                     if !resolved.isEmpty {
                         DisclosureGroup("Resolved threads (\(resolved.count))") {
                             VStack(spacing: 10) { ForEach(resolved) { ThreadCard(thread: $0, me: me) } }.padding(.top, 8)
@@ -440,3 +448,6 @@ struct NewCommentSheet: View {
         } catch { self.error = error.localizedDescription }
     }
 }
+
+/// New replies first, then your other threads, then other reviewers' threads.
+private func rank(_ t: ReviewThread, _ me: String) -> Int { t.hasNewReplies(me: me) ? 0 : t.isMine(me: me) ? 1 : 2 }

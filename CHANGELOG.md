@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.3.0]
+
+- Review tab and Diff: by default only threads you started are listed. A switch "Show threads from other reviewers (N)" adds the others, marked "Started by X" and slightly dimmed; they get no AI reply suggestions.
+- Every comment from someone else is labelled "Author" (the PR author) or "Reviewer".
+
 ## [1.2.2]
 
 - Fix: the review message, verdict and thread checkboxes are locked while a review is being submitted.

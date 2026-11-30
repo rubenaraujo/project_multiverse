@@ -95,9 +95,12 @@ struct ThreadActionResult: Codable { let dryRun: Bool }
 extension ReviewThread {
     /// Indices of replies from other people after your last comment. Empty when you have not taken part.
     func newReplyIndices(me: String) -> [Int] {
-        guard let mine = comments.lastIndex(where: { $0.author == me }) else { return [] }
+        guard isMine(me: me), let mine = comments.lastIndex(where: { $0.author == me }) else { return [] }
         return ((mine + 1)..<comments.count).filter { comments[$0].author != me }
     }
+    var starter: String { comments.first?.author ?? "" }
+    /// Threads started by somebody else (another reviewer) are shown but treated as not ours.
+    func isMine(me: String) -> Bool { starter == me }
     func hasNewReplies(me: String) -> Bool { !isResolved && !newReplyIndices(me: me).isEmpty }
 }
 
