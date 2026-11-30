@@ -202,7 +202,7 @@ struct DetailTabPicker: View {
             }
             Spacer()
         }
-        .padding(.horizontal, Space.l)
+        .padding(.horizontal, 20)
         .background(alignment: .bottom) { Divider() }
     }
 }
@@ -248,5 +248,23 @@ extension ToolbarContent {
     /// Removes the Liquid Glass capsule behind toolbar items on macOS 26.
     @ToolbarContentBuilder func flat() -> some ToolbarContent {
         if #available(macOS 26, *) { self.sharedBackgroundVisibility(.hidden) } else { self }
+    }
+}
+
+/// Marks a click-to-copy control: pointing-hand cursor, and a soft highlight and brighter text under the pointer.
+struct HoverCopy: ViewModifier {
+    @State private var hovering = false
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .foregroundStyle(hovering ? Theme.text : Theme.muted)
+            .background(Color.white.opacity(hovering ? 0.09 : 0), in: RoundedRectangle(cornerRadius: Radius.s))
+            .contentShape(Rectangle())
+            .onHover { inside in
+                hovering = inside
+                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .onDisappear { if hovering { NSCursor.pop(); hovering = false } }
+            .animation(Motion.quick, value: hovering)
     }
 }

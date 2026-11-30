@@ -15,27 +15,29 @@ export interface TimelineEvent {
   comments?: number;
   /** For a review: commits pushed after the one it was written on. Absent when it is on the latest commit or the commit is unknown. */
   newerCommits?: number;
+  /** Written by a bot account (GitHub Apps, Actions, scanners). */
+  bot?: boolean;
 }
 
 export interface Timeline { events: TimelineEvent[]; commits: number; ci: string | null; truncated: boolean }
 
 const QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    createdAt author { login }
+    createdAt author { login __typename }
     commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
     timelineItems(first: 250, itemTypes: [PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, ISSUE_COMMENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, REVIEW_REQUESTED_EVENT]) {
       pageInfo { hasNextPage }
       nodes { __typename
         ... on PullRequestCommit { commit { abbreviatedOid messageHeadline committedDate author { user { login } name } } }
-        ... on PullRequestReview { state submittedAt body author { login } comments { totalCount } commit { abbreviatedOid } }
-        ... on IssueComment { createdAt author { login } }
-        ... on ReadyForReviewEvent { createdAt actor { login } }
-        ... on ConvertToDraftEvent { createdAt actor { login } }
-        ... on MergedEvent { createdAt actor { login } }
-        ... on ClosedEvent { createdAt actor { login } }
-        ... on ReopenedEvent { createdAt actor { login } }
-        ... on HeadRefForcePushedEvent { createdAt actor { login } beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid messageHeadline } }
-        ... on ReviewRequestedEvent { createdAt actor { login } requestedReviewer { ... on User { login } ... on Team { name } } }
+        ... on PullRequestReview { state submittedAt body author { login __typename } comments { totalCount } commit { abbreviatedOid } }
+        ... on IssueComment { createdAt author { login __typename } }
+        ... on ReadyForReviewEvent { createdAt actor { login __typename } }
+        ... on ConvertToDraftEvent { createdAt actor { login __typename } }
+        ... on MergedEvent { createdAt actor { login __typename } }
+        ... on ClosedEvent { createdAt actor { login __typename } }
+        ... on ReopenedEvent { createdAt actor { login __typename } }
+        ... on HeadRefForcePushedEvent { createdAt actor { login __typename } beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid messageHeadline } }
+        ... on ReviewRequestedEvent { createdAt actor { login __typename } requestedReviewer { ... on User { login } ... on Team { name } } }
       }
     }
   } }
@@ -54,17 +56,20 @@ export function buildTimeline(pr: any): Timeline {
   const raw: TimelineEvent[] = [];
   let before = 0;
   const oids: string[] = [];
+  const oidAt: number[] = [];
+  const bots = new Set<string>();
   const reviewOid = new Map<TimelineEvent, string>();
   // Timeline items arrive in order, but a rebased or amended commit keeps its old date; never let one land before what came earlier.
   let floor = 0;
   for (const n of pr.timelineItems?.nodes ?? []) {
     const actor = n.actor?.login ?? n.author?.login ?? "ghost";
+    if ((n.actor ?? n.author)?.__typename === "Bot") bots.add(actor);
     const stamp = Date.parse(n.createdAt ?? n.submittedAt ?? "");
     if (n.__typename !== "PullRequestCommit" && stamp > floor) floor = stamp;
     switch (n.__typename) {
       case "PullRequestCommit": {
         const c = n.commit;
-        if (c.abbreviatedOid) oids.push(c.abbreviatedOid);
+        if (c.abbreviatedOid) { oids.push(c.abbreviatedOid); oidAt.push(Date.parse(c.committedDate)); }
         if (!floor && Date.parse(c.committedDate) <= opened) { before++; break; }
         const at = Date.parse(c.committedDate) < floor ? new Date(floor + 1).toISOString() : c.committedDate;
         raw.push({ kind: "commits", at, actor: c.author?.user?.login ?? c.author?.name ?? "unknown", title: "1 commit", detail: excerpt(c.messageHeadline) });
@@ -103,7 +108,10 @@ export function buildTimeline(pr: any): Timeline {
   }
   for (const [ev, oid] of reviewOid) {
     const i = oids.lastIndexOf(oid);
-    if (i >= 0 && i < oids.length - 1) ev.newerCommits = oids.length - 1 - i;
+    if (i < 0) continue;
+    // only commits that already existed when the review was submitted
+    const newer = oidAt.slice(i + 1).filter((t) => t <= Date.parse(ev.at)).length;
+    if (newer > 0) ev.newerCommits = newer;
   }
   raw.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
@@ -132,6 +140,7 @@ export function buildTimeline(pr: any): Timeline {
     }
     events.push(e);
   }
+  for (const e of events) if (bots.has(e.actor)) e.bot = true;
   return {
     events,
     commits,

@@ -36,7 +36,11 @@ struct PrTimelineView: View {
     }
 
     private func isMine(_ e: TimelineEvent) -> Bool { e.actor == store.detail?.me }
-    private func isBot(_ e: TimelineEvent) -> Bool { let a = e.actor.lowercased(); return a.hasSuffix("[bot]") || a.hasSuffix("-bot") || a.hasSuffix("_bot") }
+    private func isBot(_ e: TimelineEvent) -> Bool {
+        if e.bot == true { return true }
+        let a = e.actor.lowercased()
+        return a.hasSuffix("[bot]") || a.hasSuffix("-bot") || a.hasSuffix("_bot") || ["github-actions", "dependabot", "renovate", "copilot"].contains(a) || a.hasPrefix("wiz-code")
+    }
     private func lastReview(_ t: PrTimeline) -> Date? {
         t.events.filter { isMine($0) && ["approved", "changes", "reviewed"].contains($0.kind) }.map(\.date).max()
     }
@@ -94,7 +98,7 @@ struct PrTimelineView: View {
 
     private func content(_ t: PrTimeline) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xl) {
                 summary(t)
                 filters(t)
                 let shown = visible(t)
@@ -103,7 +107,7 @@ struct PrTimelineView: View {
                 }
                 ForEach(days(shown), id: \.day) { group in
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(dayTitle(group.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.bottom, Space.s)
+                        Text(dayTitle(group.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.bottom, Space.m)
                         ForEach(Array(group.events.enumerated()), id: \.element.id) { i, e in
                             row(e, last: i == group.events.count - 1)
                         }
@@ -120,21 +124,30 @@ struct PrTimelineView: View {
         let first = t.events.first?.date ?? Date()
         let end = t.events.first { $0.kind == "merged" || $0.kind == "closed" }?.date ?? Date()
         let open = Duration.seconds(end.timeIntervalSince(first)).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
-        return HStack(spacing: Space.m) {
-            chip(open, "Open for")
-            chip(String(t.commits), t.commits == 1 ? "commit" : "commits")
-            chip(String(reviews), reviews == 1 ? "review" : "reviews")
-            if let ci = t.ci { chip(ci.capitalized, "CI now", ci == "SUCCESS" ? Theme.accent : ci == "FAILURE" || ci == "ERROR" ? Theme.danger : Theme.warning) }
+        let cells: [(String, String, Color)] = [
+            (open, "open", Theme.text),
+            (String(t.commits), t.commits == 1 ? "commit" : "commits", Theme.text),
+            (String(reviews), reviews == 1 ? "review" : "reviews", Theme.text),
+        ] + (t.ci.map { ci in [(ci.capitalized, "CI now", ci == "SUCCESS" ? Theme.accent : ci == "FAILURE" || ci == "ERROR" ? Theme.danger : Theme.warning)] } ?? [])
+        return HStack(spacing: 0) {
+            ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
+                if i > 0 { Rectangle().fill(Theme.border).frame(width: 1, height: 28) }
+                chip(c.0, c.1, c.2)
+            }
         }
+        .padding(.vertical, Space.m)
+        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.border))
+        .accessibilityElement(children: .contain)
     }
 
     private func chip(_ value: String, _ label: String, _ color: Color = Theme.text) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
-            Text(label).font(.caption).foregroundStyle(Theme.muted)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(value).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(color)
+            Text(label).font(.callout).foregroundStyle(Theme.muted)
         }
-        .padding(Space.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func style(_ kind: String) -> (icon: String, color: Color) {
@@ -159,23 +172,22 @@ struct PrTimelineView: View {
             VStack(spacing: 0) {
                 Image(systemName: st.icon).font(.system(size: 10, weight: .bold)).foregroundStyle(st.color)
                     .frame(width: 24, height: 24).background(st.color.opacity(0.16), in: Circle())
-                Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: last ? 0 : .infinity)
+                Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: last ? 0 : .infinity).padding(.vertical, last ? 0 : 3)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: Space.s) {
-                    Avatar(name: e.actor, host: store.selected?.host).frame(width: 18, height: 18)
-                    (Text(mine ? "You" : e.actor).fontWeight(.semibold).foregroundStyle(mine ? Theme.info : Theme.text) + Text(" \(e.title)")).font(.callout)
-                    Spacer(minLength: 8)
-                    Text(e.date.formatted(.dateTime.hour().minute())).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                }
+            HStack(spacing: Space.s) {
+                Avatar(name: e.actor, host: store.selected?.host).frame(width: 18, height: 18)
+                (Text(mine ? "You" : e.actor).fontWeight(.semibold).foregroundStyle(mine ? Theme.info : Theme.text) + Text(" \(e.title)")).font(.callout).lineLimit(1).fixedSize()
                 if let n = e.newerCommits, n > 0, let d = e.detail {
                     Label("on an older version (\(d.replacingOccurrences(of: "on ", with: "")))", systemImage: "clock.arrow.circlepath")
-                        .font(.callout).foregroundStyle(Theme.warning).lineLimit(2)
+                        .font(.callout).foregroundStyle(Theme.warning).lineLimit(1)
                         .help("The author pushed \(n) \(n == 1 ? "commit" : "commits") after this was reviewed. It may not apply to the current code.")
-                } else if let d = e.detail { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(2) }
-                if let c = e.comments, c > 0 { Text("\(c) inline \(c == 1 ? "comment" : "comments")").font(.caption).foregroundStyle(Theme.muted) }
+                } else if let d = e.detail { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail) }
+                if let c = e.comments, c > 0 { Text("· \(c) inline \(c == 1 ? "comment" : "comments")").font(.callout).foregroundStyle(Theme.muted).lineLimit(1).fixedSize() }
+                Spacer(minLength: 8)
+                Text(e.date.formatted(.dateTime.hour().minute())).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
             }
-            .padding(.bottom, last ? 0 : Space.m).padding(.top, 2)
+            .frame(minHeight: 24)
+            .padding(.bottom, last ? 0 : Space.m)
         }
     }
 }

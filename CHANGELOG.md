@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.17.1]
+
+- Timeline: "on an older version" now only shows when newer commits already existed at the moment the review was submitted.
+- Header: clicking the branch name copies it, like the commit hash, with a brief check mark.
+- Timeline: rows are now a single horizontal line (title, detail, inline comments, time), and the stats are one compact strip.
+- Timeline: "Hide bots" now also catches GitHub Apps (flagged by GitHub as Bot) and common bot accounts such as github-actions.
+- Click-to-copy branch and hash show a pointer cursor and a hover highlight.
+- Spacing polish on the PR header and the timeline: breathing room above the tabs, tabs aligned with the title, clearer day groups, and the rail no longer touches the icons.
+
 ## [1.17.0]
 
 - Timeline: a review written on an earlier commit now says "on an older version" in amber, with a tooltip telling how many commits were pushed after it, so a late "changes requested" is no longer a mystery.

@@ -57,10 +57,25 @@ test("a review on an earlier commit says how many commits came after it", () => 
       review("2026-01-01T13:00:00Z", "aaa1111", "eve"),
       review("2026-01-01T13:30:00Z", "ccc3333", "me", "APPROVED"),
       review("2026-01-01T14:00:00Z", "zzz9999", "bob"),
+      review("2026-01-01T11:30:00Z", "bbb2222", "early"),
     ] },
   });
   const by = (who: string) => t.events.find((e) => e.actor === who)!;
   assert.equal(by("eve").newerCommits, 2);
   assert.equal(by("me").newerCommits, undefined);
   assert.equal(by("bob").newerCommits, undefined);
+  // ccc3333 did not exist yet when "early" was submitted
+  assert.equal(by("early").newerCommits, undefined);
+});
+
+test("events by GitHub Apps are flagged as bots", () => {
+  const t = buildTimeline({
+    createdAt: "2026-01-01T10:00:00Z", author: { login: "ana" },
+    timelineItems: { pageInfo: { hasNextPage: false }, nodes: [
+      { __typename: "IssueComment", createdAt: "2026-01-01T11:00:00Z", author: { login: "ci-app", __typename: "Bot" } },
+      { __typename: "IssueComment", createdAt: "2026-01-01T12:00:00Z", author: { login: "bob", __typename: "User" } },
+    ] },
+  });
+  assert.equal(t.events.find((e) => e.actor === "ci-app")!.bot, true);
+  assert.equal(t.events.find((e) => e.actor === "bob")!.bot, undefined);
 });

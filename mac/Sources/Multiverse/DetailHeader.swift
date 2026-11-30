@@ -4,6 +4,7 @@ struct Header: View {
     @Environment(Store.self) private var store
     let pr: PendingPr
     @State private var confirmDiscard = false
+    @State private var copied: String?
     private var approving: Binding<Bool> { Binding(get: { store.approving }, set: { store.approving = $0 }) }
 
     /// One obvious next step: run the review, then continue to submit.
@@ -71,20 +72,36 @@ struct Header: View {
         .font(.callout).lineLimit(1).labelStyle(.titleAndIcon)
     }
 
-    /// Branch and the commit being reviewed; clicking copies the full hash.
+    /// Copies `value` and flashes a check mark next to the label.
+    private func copyButton<L: View>(_ value: String, id: String, help: String, label: String, @ViewBuilder content: () -> L) -> some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(value, forType: .string)
+            copied = id
+            Task { try? await Task.sleep(for: .seconds(1.2)); if copied == id { copied = nil } }
+        } label: {
+            HStack(spacing: 4) {
+                content()
+                if copied == id { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Theme.accent) }
+            }
+            .modifier(HoverCopy())
+        }
+        .buttonStyle(.plain).help(help).accessibilityLabel(label)
+    }
+
+    /// Branch and the commit being reviewed; clicking either copies it (the full hash for the commit).
     private func branchLine(_ i: PrInfo) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.muted).accessibilityHidden(true)
-            Text(i.headRefName).font(Theme.mono).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            copyButton(i.headRefName, id: "branch", help: "Branch \(i.headRefName). Click to copy.", label: "Copy branch name") {
+                Text(i.headRefName).font(Theme.mono).lineLimit(1).truncationMode(.middle)
+            }
             Text("→").foregroundStyle(Theme.muted)
             Text(i.baseRefName).font(Theme.mono).foregroundStyle(Theme.muted).lineLimit(1)
             Text("·").foregroundStyle(Theme.muted)
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(i.headRefOid, forType: .string)
-            } label: { Text(String(i.headRefOid.prefix(7))).font(Theme.mono) }
-                .buttonStyle(.plain).help("Commit \(i.headRefOid). Click to copy.")
-                .accessibilityLabel("Copy commit hash")
+            copyButton(i.headRefOid, id: "hash", help: "Commit \(i.headRefOid). Click to copy.", label: "Copy commit hash") {
+                Text(String(i.headRefOid.prefix(7))).font(Theme.mono)
+            }
         }
         .font(.callout).foregroundStyle(Theme.muted)
     }
@@ -150,7 +167,7 @@ struct Header: View {
             if let d = store.detail { chips(d) }
             ReviewProgress(pr: pr)
         }
-        .padding(.horizontal, 20).padding(.top, 8)
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, Space.s)
         .sheet(isPresented: approving) { ApproveSheet(pr: pr) }
         .confirmationDialog("Discard the AI review of #\(String(pr.number))?", isPresented: $confirmDiscard) {
             Button("Discard AI review", role: .destructive) { Task { await store.discardReview() } }

@@ -282,7 +282,7 @@ struct AuthInfo: Decodable, Equatable {
 
 struct TimelineEvent: Codable, Identifiable {
     let kind: String, at: String, actor: String, title: String
-    let detail: String?, comments: Int?, newerCommits: Int?
+    let detail: String?, comments: Int?, newerCommits: Int?, bot: Bool?
     var id: String { "\(at)|\(kind)|\(actor)|\(title)" }
     var date: Date { ISO8601DateFormatter().date(from: at) ?? .distantPast }
 }
