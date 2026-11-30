@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.3.1]
+
+- Fix: section headings in the Review tab (Open threads, Skimmed, Resolved threads, the other-reviewers switch) lined up with the card edge instead of the text inside the cards.
+
 ## [1.3.0]
 
 - Review tab and Diff: by default only threads you started are listed. A switch "Show threads from other reviewers (N)" adds the others, marked "Started by X" and slightly dimmed; they get no AI reply suggestions.

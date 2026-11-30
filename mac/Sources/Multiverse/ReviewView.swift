@@ -67,7 +67,7 @@ struct ReviewView: View {
                         }
                     }
                     if !d.skimmed.isEmpty {
-                        Text("Skimmed: " + d.skimmed.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+                        Text("Skimmed: " + d.skimmed.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, Space.l)
                     }
                 } else {
                     HStack(spacing: 10) {
@@ -92,20 +92,20 @@ struct ReviewView: View {
                         HStack(spacing: 8) {
                             Text("Open threads (\(open.count))").font(.headline)
                             if waiting > 0 { Badge(text: "\(waiting) with new replies", color: Theme.accent, icon: "arrowshape.turn.up.left.fill") }
-                        }.padding(.top, 8)
+                        }.padding(.top, 8).padding(.horizontal, Space.l)
                         ForEach(open) { ThreadCard(thread: $0, me: me) }
                     }
                     if !others.isEmpty {
                         Toggle(isOn: $showOthers) {
                             Text("Show threads from other reviewers (\(others.count))").font(.callout).foregroundStyle(Theme.muted)
-                        }.toggleStyle(.switch).controlSize(.small).padding(.top, 4)
+                        }.toggleStyle(.switch).controlSize(.small).padding(.top, 4).padding(.horizontal, Space.l)
                     }
                     let resolved = shown.filter(\.isResolved)
                     if !resolved.isEmpty {
                         DisclosureGroup("Resolved threads (\(resolved.count))") {
                             VStack(spacing: 10) { ForEach(resolved) { ThreadCard(thread: $0, me: me) } }.padding(.top, 8)
                         }
-                        .font(.headline).padding(.top, 8)
+                        .font(.headline).padding(.top, 8).padding(.horizontal, Space.l)
                     }
                 }
             }
