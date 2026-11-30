@@ -83,6 +83,7 @@ struct SubmitView: View {
                 }
                 .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
             }
+            .onAppear { if accepted.contains(where: { $0.severity == "blocker" }) { event = "REQUEST_CHANGES" } }
             .confirmationDialog(live ? "Post this review to GitHub?" : "Run a dry run?", isPresented: $confirm) {
                 Button(live ? "Post review" : "Dry run", role: live ? .destructive : nil) { Task { await send(dry: !live) } }
                 Button("Cancel", role: .cancel) {}

@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.8.0]
+
+- Walkthrough: "I have a doubt" and "Problem" now open a small form to write the comment, anchored to the code the step cites (pick the line if there are several). It lands in Review as your comment: a doubt as optional, a problem as a blocker.
+- The Submit screen opens on "Request changes" when you have accepted blockers.
+
 ## [1.7.0]
 
 - Submit is no longer a tab. "Submit review" is a button in the PR header (with the number of accepted comments) and opens the verdict and posting screen as a sheet, from any tab.

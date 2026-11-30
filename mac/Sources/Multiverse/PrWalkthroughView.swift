@@ -126,6 +126,9 @@ struct PrWalkthroughView: View {
                 Spacer()
                 if i + 1 < w.steps.count { Button("Next step") { index = i + 1 }.buttonStyle(.borderedProminent).controlSize(.large) }
             }
+            if decision == "doubt" || decision == "problem" {
+                WalkComposer(step: s, kind: decision!).id("\(pr.id)#\(i)#\(decision!)")
+            }
             if w.dropped > 0 {
                 Text("\(w.dropped) \(w.dropped == 1 ? "statement" : "statements") left out because the code did not back them.").font(.caption).foregroundStyle(Theme.muted)
             }
@@ -171,6 +174,69 @@ struct PrWalkthroughView: View {
             }
             .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: Radius.m))
             .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border, lineWidth: 1))
+        }
+    }
+}
+
+
+/// Turns a doubt or a problem into a comment on the cited code, ready in Review.
+private struct WalkComposer: View {
+    @Environment(Store.self) private var store
+    let step: WalkStep
+    let kind: String
+    @State private var text = ""
+    @State private var anchor = 0
+    @State private var adding = false
+    @State private var added = false
+    @State private var error: String?
+
+    private var anchors: [WalkClaim] { let c = step.claims.filter(\.changed); return c.isEmpty ? step.claims : c }
+    private var tint: Color { kind == "problem" ? Theme.danger : Theme.warning }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text(kind == "problem" ? "Describe the problem" : "What is your doubt?").font(.subheadline.weight(.semibold))
+            if !step.checks.isEmpty && text.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack { ForEach(step.checks, id: \.self) { c in
+                        Button(c) { text = c }.buttonStyle(.plain).font(.caption).lineLimit(1)
+                            .padding(.horizontal, Space.s).padding(.vertical, 4).background(tint.opacity(0.14), in: Capsule())
+                    } }
+                }
+            }
+            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).frame(height: 70)
+                .padding(6).background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: Radius.s))
+            HStack {
+                if anchors.count > 1 {
+                    Picker("On", selection: $anchor) {
+                        ForEach(Array(anchors.enumerated()), id: \.offset) { i, c in Text("\(c.path):\(String(c.startLine))").tag(i) }
+                    }.labelsHidden().frame(maxWidth: 260)
+                } else if let c = anchors.first {
+                    Text("\(c.path):\(String(c.startLine))").font(.caption.monospaced()).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.head)
+                }
+                Spacer()
+                if added {
+                    Label("Added to Review", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                    Button("Open Review") { store.tab = .review }.buttonStyle(.borderless)
+                } else {
+                    Button(kind == "problem" ? "Add as blocker" : "Add as comment") { add() }
+                        .buttonStyle(.borderedProminent).tint(tint)
+                        .disabled(adding || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || anchors.isEmpty)
+                }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
+        }
+        .padding(Space.m).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.m))
+    }
+
+    private func add() {
+        guard anchors.indices.contains(anchor) else { return }
+        let c = anchors[anchor]
+        adding = true; error = nil
+        Task {
+            error = await store.addComment(path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT",
+                                           body: text, suggestion: "", severity: kind == "problem" ? "blocker" : "optional")
+            added = error == nil; adding = false
         }
     }
 }
