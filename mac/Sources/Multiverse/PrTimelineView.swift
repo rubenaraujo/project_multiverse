@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// What happened to the PR since it was opened, newest first and grouped by day.
+struct PrTimelineView: View {
+    @Environment(Store.self) private var store
+    @State private var timeline: PrTimeline?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let timeline { content(timeline) }
+            else if let error {
+                StateView(icon: "exclamationmark.triangle", title: "Could not load the timeline", message: error, action: ("Try again", { Task { await load() } }))
+            } else {
+                VStack(spacing: 10) { ProgressView(); Text("Loading timeline…").foregroundStyle(Theme.muted) }.frame(maxHeight: .infinity)
+            }
+        }
+        .task(id: store.selectedId) { await load() }
+    }
+
+    private func load() async {
+        guard let pr = store.selected else { return }
+        timeline = nil; error = nil
+        do {
+            let t = try await store.api.timeline(pr)
+            if store.selectedId == pr.id { timeline = t }
+        } catch { if store.selectedId == pr.id { self.error = error.localizedDescription } }
+    }
+
+    private func days(_ events: [TimelineEvent]) -> [(day: Date, events: [TimelineEvent])] {
+        let cal = Calendar.current
+        let groups = Dictionary(grouping: events) { cal.startOfDay(for: $0.date) }
+        return groups.keys.sorted(by: >).map { ($0, groups[$0]!.sorted { $0.date > $1.date }) }
+    }
+
+    private func dayTitle(_ d: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        return d.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year())
+    }
+
+    private func content(_ t: PrTimeline) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                summary(t)
+                ForEach(days(t.events), id: \.day) { group in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(dayTitle(group.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.bottom, Space.s)
+                        ForEach(Array(group.events.enumerated()), id: \.element.id) { i, e in
+                            row(e, last: i == group.events.count - 1)
+                        }
+                    }
+                }
+                if t.truncated { Text("Showing the first 250 events.").font(.caption).foregroundStyle(Theme.muted) }
+            }
+            .padding(Space.xl).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func summary(_ t: PrTimeline) -> some View {
+        let reviews = t.events.filter { ["approved", "changes", "reviewed"].contains($0.kind) }.count
+        let first = t.events.first?.date ?? Date()
+        let end = t.events.first { $0.kind == "merged" || $0.kind == "closed" }?.date ?? Date()
+        let open = Duration.seconds(end.timeIntervalSince(first)).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
+        return HStack(spacing: Space.m) {
+            chip(open, "Open for")
+            chip(String(t.commits), t.commits == 1 ? "commit" : "commits")
+            chip(String(reviews), reviews == 1 ? "review" : "reviews")
+            if let ci = t.ci { chip(ci.capitalized, "CI now", ci == "SUCCESS" ? Theme.accent : ci == "FAILURE" || ci == "ERROR" ? Theme.danger : Theme.warning) }
+        }
+    }
+
+    private func chip(_ value: String, _ label: String, _ color: Color = Theme.text) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(Theme.muted)
+        }
+        .padding(Space.m).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+    }
+
+    private func style(_ kind: String) -> (icon: String, color: Color) {
+        switch kind {
+        case "approved": ("checkmark", Theme.accent)
+        case "changes": ("exclamationmark", Theme.danger)
+        case "reviewed": ("text.bubble.fill", Theme.info)
+        case "comment": ("bubble.left.fill", Theme.muted)
+        case "commits": ("circle.fill", Theme.muted)
+        case "merged": ("arrow.triangle.merge", Color.purple)
+        case "closed": ("xmark", Theme.danger)
+        case "forcePush": ("arrow.triangle.2.circlepath", Theme.warning)
+        case "opened", "reopened", "ready": ("arrow.up", Theme.accent)
+        default: ("circle", Theme.muted)
+        }
+    }
+
+    private func row(_ e: TimelineEvent, last: Bool) -> some View {
+        let st = style(e.kind)
+        let mine = e.actor == store.detail?.me
+        return HStack(alignment: .top, spacing: Space.m) {
+            VStack(spacing: 0) {
+                Image(systemName: st.icon).font(.system(size: 10, weight: .bold)).foregroundStyle(st.color)
+                    .frame(width: 24, height: 24).background(st.color.opacity(0.16), in: Circle())
+                Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: last ? 0 : .infinity)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: Space.s) {
+                    Avatar(name: e.actor, host: store.selected?.host).frame(width: 18, height: 18)
+                    (Text(mine ? "You" : e.actor).fontWeight(.semibold).foregroundStyle(mine ? Theme.info : Theme.text) + Text(" \(e.title)")).font(.callout)
+                    Spacer(minLength: 8)
+                    Text(e.date.formatted(.dateTime.hour().minute())).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                }
+                if let d = e.detail { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(2) }
+                if let c = e.comments, c > 0 { Text("\(c) inline \(c == 1 ? "comment" : "comments")").font(.caption).foregroundStyle(Theme.muted) }
+            }
+            .padding(.bottom, last ? 0 : Space.m).padding(.top, 2)
+        }
+    }
+}

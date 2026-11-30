@@ -3,7 +3,7 @@ import Observation
 import UserNotifications
 
 enum DetailTab: String, CaseIterable, Identifiable {
-    case review = "Review", diff = "Diff", chat = "Ask AI", submit = "Submit"
+    case timeline = "Timeline", review = "Review", diff = "Diff", chat = "Ask AI", submit = "Submit"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -11,6 +11,7 @@ enum DetailTab: String, CaseIterable, Identifiable {
         case .diff: "plus.forwardslash.minus"
         case .chat: "sparkles"
         case .submit: "paperplane"
+        case .timeline: "clock"
         }
     }
 }

@@ -351,7 +351,7 @@ struct WelcomeSheet: View {
         ("tray.full", "Needs attention", "PRs waiting on you: requested, assigned, or where the author answered your comments."),
         ("sparkles", "AI review, you decide", "Run a review, accept or drop each comment, then submit. You can also approve without AI (⇧A)."),
         ("paperplane", "Undo before sending", "Submits wait a few seconds so you can undo (⌘Z). For testing, turn on dry run in Settings → Posting."),
-        ("keyboard", "Built for the keyboard", "n / p switch PR, 1–4 switch tab, ? lists every shortcut."),
+        ("keyboard", "Built for the keyboard", "n / p switch PR, 1–5 switch tab, ? lists every shortcut."),
     ]
 
     var body: some View {
@@ -381,7 +381,7 @@ struct WelcomeSheet: View {
 struct ShortcutsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let groups: [(String, [(String, String)])] = [
-        ("Anywhere", [("n / p", "Next / previous PR"), ("1–4", "Review, Diff, Ask AI, Submit"), ("/  or  ⌘K", "Quick open"), ("⇧A", "Approve without AI review"), ("⌘R", "Refresh PRs"), ("⌘↩", "Run review"), ("?", "This help")]),
+        ("Anywhere", [("n / p", "Next / previous PR"), ("1–5", "Timeline, Review, Diff, Ask AI, Submit"), ("/  or  ⌘K", "Quick open"), ("⇧A", "Approve without AI review"), ("⌘R", "Refresh PRs"), ("⌘↩", "Run review"), ("?", "This help")]),
         ("Review tab", [("j / k", "Next / previous comment"), ("a", "Accept comment, then move on"), ("d", "Drop comment, then move on"), ("o", "Open comment in the diff"), ("⇧⌘A", "Accept all")]),
         ("Diff tab", [("j / k", "Next / previous file (file list focused)"), ("v", "Mark file as viewed"), ("u", "Next unviewed file"), ("⌥↑ / ⌥↓", "Previous / next file"), ("⌘F", "Find in file")]),
     ]

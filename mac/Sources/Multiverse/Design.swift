@@ -175,7 +175,7 @@ struct DetailTabPicker: View {
         case .diff: store.detail?.info.changedFiles ?? 0
         case .review: store.draft?.comments.count ?? 0
         case .submit: store.draft?.comments.filter { $0.status == "accepted" }.count ?? 0
-        case .chat: 0
+        case .chat, .timeline: 0
         }
     }
     var body: some View {

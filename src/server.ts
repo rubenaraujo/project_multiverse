@@ -11,6 +11,7 @@ import { submit, type ReviewEvent } from "./submit.js";
 import { cancelReview, copilotAuth, listModels, stopAi } from "./ai.js";
 import { exportXml, importXml } from "./transfer.js";
 import { filterIgnored, loadSettings, sanitizeSources, saveSettings } from "./settings.js";
+import { loadTimeline } from "./timeline.js";
 
 const clients = new Set<ServerResponse>();
 let allPending: PendingPr[] = [];
@@ -211,6 +212,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const progress = (event: unknown) => broadcast("progress", { key, event });
 
   if (sub === "" && method === "GET") return json(res, 200, await loadPr(pr));
+
+  if (sub === "timeline" && method === "GET") return json(res, 200, await loadTimeline(pr));
 
   if (sub === "review" && method === "POST") {
     const draft = await startReview(pr, progress);

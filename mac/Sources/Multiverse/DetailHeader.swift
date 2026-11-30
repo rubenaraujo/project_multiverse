@@ -33,6 +33,8 @@ struct Header: View {
         }
     }
 
+    private var approvedCurrent: Bool { pr.myReview == "APPROVED" && pr.myReviewCurrent != false }
+
     /// The AI review found nothing to fix, so approving is the obvious next step.
     private var approveIsPrimary: Bool {
         guard let d = store.draft, store.detail?.stale == false, store.state(pr.id).phase == .idle else { return false }
@@ -121,7 +123,7 @@ struct Header: View {
                 Adaptive(compact: width < 700) { HStack(spacing: 8) {
                     if store.detail != nil {
                         moreMenu
-                        if !approveIsPrimary {
+                        if !approveIsPrimary && !approvedCurrent {
                             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
                                 .buttonStyle(.bordered).tint(Theme.accent).disabled(store.detail == nil)
                                 .help("Approve this PR without an AI review")

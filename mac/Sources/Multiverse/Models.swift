@@ -269,3 +269,17 @@ struct AuthInfo: Decodable, Equatable {
     var github: String?
     var avatarUrl: String?
 }
+
+struct TimelineEvent: Codable, Identifiable {
+    let kind: String, at: String, actor: String, title: String
+    let detail: String?, comments: Int?
+    var id: String { "\(at)|\(kind)|\(actor)|\(title)" }
+    var date: Date { ISO8601DateFormatter().date(from: at) ?? .distantPast }
+}
+
+struct PrTimeline: Codable {
+    let events: [TimelineEvent]
+    let commits: Int
+    let ci: String?
+    let truncated: Bool
+}

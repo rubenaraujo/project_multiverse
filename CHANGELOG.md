@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.5.0]
+
+- New Timeline tab, the first tab of every PR: when it was opened, commits, reviews, requests, ready/merge events and the current CI, grouped by day. Your own events are highlighted.
+- Consecutive commits or reviews by the same person are folded into one line; empty reviews that GitHub creates when replying to a thread are hidden.
+- Tab shortcuts are now 1–5 = Timeline, Review, Diff, Ask AI, Submit (Review moved from 1 to 2).
+- The Approve button is hidden when you already approved the current version of the PR.
+
 ## [1.4.0]
 
 - When no PR is waiting for you, the right panel now shows a summary (open PRs, approved by you, ready to merge, CI failing) and a "Waiting on others" list; clicking a row opens the PR.
