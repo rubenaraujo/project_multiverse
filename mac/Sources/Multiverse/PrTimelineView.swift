@@ -30,7 +30,7 @@ struct PrTimelineView: View {
             let t = try await store.api.timeline(pr)
             if store.selectedId == pr.id {
                 timeline = t
-                sinceMine = lastReview(t) != nil
+                sinceMine = false
             }
         } catch { if store.selectedId == pr.id { self.error = error.localizedDescription } }
     }

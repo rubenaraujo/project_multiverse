@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.12.1]
+
+- Timeline: "Since my last review" is off by default; turn it on when you want it.
+
 ## [1.12.0]
 
 - Timeline filters: "Since my last review" (on by default when you already reviewed the PR), Commits, Reviews and Comments toggles, and "Hide bots" when bots are present. State changes like merged, closed and force-push are always shown.
