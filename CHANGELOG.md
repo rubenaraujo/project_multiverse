@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.14.1]
+
+- Diff: smoother scrolling. The minimap position and row frames no longer re-render the whole diff on every scroll frame.
+
 ## [1.14.0]
 
 - Timeline: a force-push now says what changed (old sha → new sha and the new headline) and reviews show the commit they were made on, so you can see why a PR came back to you.

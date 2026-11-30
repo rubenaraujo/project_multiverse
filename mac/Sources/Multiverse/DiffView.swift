@@ -171,7 +171,8 @@ private struct FileDiff: View {
     @State private var expanding = false
     @State private var expandError: String?
     @State private var target: CommentTarget?
-    @State private var rowFrames: [Int: CGRect] = [:]
+    // Plain boxes: updating them on every scroll frame must not re-run this whole view.
+    @State private var frames = FrameBox()
     @State private var drag: (from: Int, to: Int)?  // indices into lines (unified) or into split rows
     @State private var toolbarW: CGFloat = 2000
     @State private var preview = false
@@ -179,7 +180,7 @@ private struct FileDiff: View {
     @State private var dragSide = "RIGHT"
     @State private var splitWidth: CGFloat = 0
     @AppStorage("diffSplit") private var split = false
-    @State private var viewport = CGPoint(x: 0, y: 1)
+    @State private var viewport = ViewportModel()
 
     private static let gutter: CGFloat = 112
 
@@ -239,10 +240,10 @@ private struct FileDiff: View {
     }
 
     private func index(at y: CGFloat) -> Int? {
-        let hit = rowFrames.filter { $0.value.minY <= y && y < $0.value.maxY }.keys.first
+        let hit = frames.rows.filter { $0.value.minY <= y && y < $0.value.maxY }.keys.first
         if let hit { return hit }
         // Past the visible rows: clamp to the nearest known row so dragging beyond the edge still extends the block.
-        guard let top = rowFrames.min(by: { $0.value.minY < $1.value.minY }), let bottom = rowFrames.max(by: { $0.value.maxY < $1.value.maxY }) else { return nil }
+        guard let top = frames.rows.min(by: { $0.value.minY < $1.value.minY }), let bottom = frames.rows.max(by: { $0.value.maxY < $1.value.maxY }) else { return nil }
         return y < top.value.minY ? top.key : bottom.key
     }
 
@@ -414,7 +415,7 @@ private struct FileDiff: View {
                     .background(GeometryReader { g in
                         Color.clear.onAppear { splitWidth = g.size.width }.onChange(of: g.size.width) { splitWidth = g.size.width }
                     })
-                    .onPreferenceChange(RowFrames.self) { rowFrames = $0 }
+                    .onPreferenceChange(RowFrames.self) { frames.rows = $0 }
                     .gesture(
                         DragGesture(minimumDistance: 6, coordinateSpace: .named("diff"))
                             .onChanged { v in
@@ -432,7 +433,7 @@ private struct FileDiff: View {
                     )
                     .help("Drag over the line numbers to comment a block of lines")
                 }
-                .modifier(ViewportTracker(viewport: $viewport))
+                .modifier(ViewportTracker(viewport: viewport))
                 .onSubmit(of: .text) { step(1, proxy: proxy) }
                 .onChange(of: find) { if let f = matches.first { proxy.scrollTo(scrollId(lines[f].id), anchor: .center) } }
                 .task(id: store.focusLine) {
@@ -453,6 +454,8 @@ private struct FileDiff: View {
         .sheet(item: $target) { t in NewCommentSheet(path: t.path, line: t.first, endLine: t.last, side: t.side) }
     }
 }
+
+final class FrameBox { var rows: [Int: CGRect] = [:] }
 
 private struct RowFrames: PreferenceKey {
     static let defaultValue: [Int: CGRect] = [:]

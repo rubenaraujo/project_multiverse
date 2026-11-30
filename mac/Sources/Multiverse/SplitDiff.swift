@@ -149,10 +149,11 @@ struct DiffMinimap: View {
     struct Item { let id: Int; let tint: Color?; let marked: Bool }
     let items: [Item]
     /// Visible part of the content as fractions: top offset and height.
-    let viewport: CGPoint
+    let viewport: ViewportModel
     let onJump: (Int) -> Void
 
     var body: some View {
+        let vp = viewport.value
         GeometryReader { g in
             Canvas { ctx, size in
                 let n = CGFloat(max(items.count, 1)), h = size.height / n
@@ -163,7 +164,7 @@ struct DiffMinimap: View {
                 for (i, it) in items.enumerated() where it.marked {
                     ctx.fill(Path(CGRect(x: 0, y: CGFloat(i) * h - 1.5, width: size.width, height: 4)), with: .color(Theme.warning))
                 }
-                let r = CGRect(x: 0, y: viewport.x * size.height, width: size.width, height: max(viewport.y * size.height, 6))
+                let r = CGRect(x: 0, y: vp.x * size.height, width: size.width, height: max(vp.y * size.height, 6))
                 ctx.fill(Path(r), with: .color(.white.opacity(0.10)))
                 ctx.stroke(Path(r.insetBy(dx: 0.5, dy: 0.5)), with: .color(.white.opacity(0.35)), lineWidth: 1)
             }
@@ -181,14 +182,16 @@ struct DiffMinimap: View {
     }
 }
 
+@Observable final class ViewportModel { var value = CGPoint(x: 0, y: 1) }
+
 struct ViewportTracker: ViewModifier {
-    @Binding var viewport: CGPoint
+    let viewport: ViewportModel
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {
             content.onScrollGeometryChange(for: CGPoint.self) { g in
                 let total = max(g.contentSize.height, 1)
                 return CGPoint(x: g.contentOffset.y / total, y: g.containerSize.height / total)
-            } action: { _, new in viewport = new }
+            } action: { _, new in viewport.value = new }
         } else { content }
     }
 }
