@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.9.1]
+
+- Review no longer has a second "Submit review" button in its bottom bar; the one in the PR header is the only one.
+
 ## [1.9.0]
 
 - New "Check with AI" when you write a comment: it reads the code and says whether what you wrote is backed by it, partly right, or not supported, citing file and line. Available in the Diff comment form and in the Walkthrough doubt/problem form.

@@ -135,7 +135,7 @@ private struct SubmitBar: View {
             Divider().overlay(Theme.border)
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Step 1 of 2 · Choose the comments to post").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Choose the comments to post").font(.caption).foregroundStyle(Theme.muted)
                     HStack(spacing: 8) {
                         Label("\(accepted) accepted", systemImage: "checkmark.circle.fill").foregroundStyle(accepted > 0 ? Theme.accent : Theme.muted)
                         if pending > 0 { Text("\(pending) still pending (not sent)").foregroundStyle(Theme.warning) }
@@ -147,8 +147,6 @@ private struct SubmitBar: View {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
                         .buttonStyle(.bordered).tint(Theme.accent)
                 }
-                Button { store.submitting = true } label: { Label("Submit review", systemImage: "paperplane") }
-                    .buttonStyle(.borderedProminent).help("Choose the verdict and post the review")
             }
             .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.surface)
         }
