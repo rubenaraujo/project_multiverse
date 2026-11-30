@@ -71,6 +71,24 @@ struct Header: View {
         .font(.callout).lineLimit(1).labelStyle(.titleAndIcon)
     }
 
+    /// Branch and the commit being reviewed; clicking copies the full hash.
+    private func branchLine(_ i: PrInfo) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.muted).accessibilityHidden(true)
+            Text(i.headRefName).font(Theme.mono).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            Text("→").foregroundStyle(Theme.muted)
+            Text(i.baseRefName).font(Theme.mono).foregroundStyle(Theme.muted).lineLimit(1)
+            Text("·").foregroundStyle(Theme.muted)
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(i.headRefOid, forType: .string)
+            } label: { Text(String(i.headRefOid.prefix(7))).font(Theme.mono) }
+                .buttonStyle(.plain).help("Commit \(i.headRefOid). Click to copy.")
+                .accessibilityLabel("Copy commit hash")
+        }
+        .font(.callout).foregroundStyle(Theme.muted)
+    }
+
     /// Only what deserves attention; routine facts live in the summary line.
     @ViewBuilder private func chips(_ d: PrDetail) -> some View {
         let accepted = d.draft?.comments.filter { $0.status == "accepted" }.count ?? 0
@@ -114,6 +132,7 @@ struct Header: View {
                             .buttonStyle(.plain).help("Open on GitHub")
                     } else { title }
                     summaryLine
+                    if let i = store.detail?.info { branchLine(i) }
                 }
                 Spacer(minLength: 8)
                 Adaptive(compact: width < 700) { HStack(spacing: 8) {

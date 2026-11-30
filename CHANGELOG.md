@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.0]
+
+- PR header shows the branch (head → base) and the short commit hash being reviewed; click the hash to copy the full one.
+
 ## [1.14.1]
 
 - Diff: smoother scrolling. The minimap position and row frames no longer re-render the whole diff on every scroll frame.
