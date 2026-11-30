@@ -13,6 +13,8 @@ export interface TimelineEvent {
   detail?: string;
   /** Review comments left with a review. */
   comments?: number;
+  /** For a review: commits pushed after the one it was written on. Absent when it is on the latest commit or the commit is unknown. */
+  newerCommits?: number;
 }
 
 export interface Timeline { events: TimelineEvent[]; commits: number; ci: string | null; truncated: boolean }
@@ -24,7 +26,7 @@ const QUERY = `query($owner: String!, $name: String!, $number: Int!) {
     timelineItems(first: 250, itemTypes: [PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, ISSUE_COMMENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, REVIEW_REQUESTED_EVENT]) {
       pageInfo { hasNextPage }
       nodes { __typename
-        ... on PullRequestCommit { commit { messageHeadline committedDate author { user { login } name } } }
+        ... on PullRequestCommit { commit { abbreviatedOid messageHeadline committedDate author { user { login } name } } }
         ... on PullRequestReview { state submittedAt body author { login } comments { totalCount } commit { abbreviatedOid } }
         ... on IssueComment { createdAt author { login } }
         ... on ReadyForReviewEvent { createdAt actor { login } }
@@ -51,6 +53,8 @@ export function buildTimeline(pr: any): Timeline {
   const opened = Date.parse(pr.createdAt);
   const raw: TimelineEvent[] = [];
   let before = 0;
+  const oids: string[] = [];
+  const reviewOid = new Map<TimelineEvent, string>();
   // Timeline items arrive in order, but a rebased or amended commit keeps its old date; never let one land before what came earlier.
   let floor = 0;
   for (const n of pr.timelineItems?.nodes ?? []) {
@@ -60,6 +64,7 @@ export function buildTimeline(pr: any): Timeline {
     switch (n.__typename) {
       case "PullRequestCommit": {
         const c = n.commit;
+        if (c.abbreviatedOid) oids.push(c.abbreviatedOid);
         if (!floor && Date.parse(c.committedDate) <= opened) { before++; break; }
         const at = Date.parse(c.committedDate) < floor ? new Date(floor + 1).toISOString() : c.committedDate;
         raw.push({ kind: "commits", at, actor: c.author?.user?.login ?? c.author?.name ?? "unknown", title: "1 commit", detail: excerpt(c.messageHeadline) });
@@ -72,7 +77,9 @@ export function buildTimeline(pr: any): Timeline {
         const comments = n.comments?.totalCount || undefined;
         // Replying to a thread makes GitHub create an empty review; it says nothing the thread does not.
         if (kind === "reviewed" && !n.body?.trim() && !comments) break;
-        raw.push({ kind, at: n.submittedAt, actor, title, comments, detail: n.commit?.abbreviatedOid ? `on ${n.commit.abbreviatedOid}` : undefined });
+        const ev: TimelineEvent = { kind, at: n.submittedAt, actor, title, comments, detail: n.commit?.abbreviatedOid ? `on ${n.commit.abbreviatedOid}` : undefined };
+        if (n.commit?.abbreviatedOid) reviewOid.set(ev, n.commit.abbreviatedOid);
+        raw.push(ev);
         break;
       }
       case "IssueComment": raw.push({ kind: "comment", at: n.createdAt, actor, title: "commented" }); break;
@@ -93,6 +100,10 @@ export function buildTimeline(pr: any): Timeline {
         break;
       }
     }
+  }
+  for (const [ev, oid] of reviewOid) {
+    const i = oids.lastIndexOf(oid);
+    if (i >= 0 && i < oids.length - 1) ev.newerCommits = oids.length - 1 - i;
   }
   raw.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
@@ -116,6 +127,7 @@ export function buildTimeline(pr: any): Timeline {
       last.comments = (last.comments ?? 0) + (e.comments ?? 0) || undefined;
       last.at = e.at;
       last.detail = e.detail ?? last.detail;
+      last.newerCommits = e.detail ? e.newerCommits : last.newerCommits;
       continue;
     }
     events.push(e);

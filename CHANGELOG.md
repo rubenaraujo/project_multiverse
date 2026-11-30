@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.17.0]
+
+- Timeline: a review written on an earlier commit now says "on an older version" in amber, with a tooltip telling how many commits were pushed after it, so a late "changes requested" is no longer a mystery.
+- Tests: 109 backend and 77 Swift.
+
 ## [1.16.0]
 
 - Diff: rewritten as a native AppKit view that draws only the lines on screen, so scrolling is as smooth as in a browser or IDE, even on very large files. Threads, drafts, Find, side by side, the minimap and drag-to-comment behave as before.

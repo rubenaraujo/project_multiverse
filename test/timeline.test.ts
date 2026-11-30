@@ -46,3 +46,21 @@ test("shows what a force-push changed and keeps rebased commits after the review
   assert.equal(t.events[1].detail, "on aaa1111");
   assert.equal(t.events[2].detail, "aaa1111 → bbb2222 · rebase");
 });
+
+test("a review on an earlier commit says how many commits came after it", () => {
+  const c = (oid: string, at: string) => ({ __typename: "PullRequestCommit", commit: { abbreviatedOid: oid, messageHeadline: oid, committedDate: at, author: { user: { login: "ana" } } } });
+  const review = (at: string, oid: string, who: string, state = "CHANGES_REQUESTED") => ({ __typename: "PullRequestReview", state, submittedAt: at, body: "x", author: { login: who }, comments: { totalCount: 1 }, commit: { abbreviatedOid: oid } });
+  const t = buildTimeline({
+    createdAt: "2026-01-01T10:00:00Z", author: { login: "ana" },
+    timelineItems: { pageInfo: { hasNextPage: false }, nodes: [
+      c("aaa1111", "2026-01-01T10:01:00Z"), c("bbb2222", "2026-01-01T11:00:00Z"), c("ccc3333", "2026-01-01T12:00:00Z"),
+      review("2026-01-01T13:00:00Z", "aaa1111", "eve"),
+      review("2026-01-01T13:30:00Z", "ccc3333", "me", "APPROVED"),
+      review("2026-01-01T14:00:00Z", "zzz9999", "bob"),
+    ] },
+  });
+  const by = (who: string) => t.events.find((e) => e.actor === who)!;
+  assert.equal(by("eve").newerCommits, 2);
+  assert.equal(by("me").newerCommits, undefined);
+  assert.equal(by("bob").newerCommits, undefined);
+});

@@ -168,7 +168,11 @@ struct PrTimelineView: View {
                     Spacer(minLength: 8)
                     Text(e.date.formatted(.dateTime.hour().minute())).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
-                if let d = e.detail { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(2) }
+                if let n = e.newerCommits, n > 0, let d = e.detail {
+                    Label("on an older version (\(d.replacingOccurrences(of: "on ", with: "")))", systemImage: "clock.arrow.circlepath")
+                        .font(.callout).foregroundStyle(Theme.warning).lineLimit(2)
+                        .help("The author pushed \(n) \(n == 1 ? "commit" : "commits") after this was reviewed. It may not apply to the current code.")
+                } else if let d = e.detail { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(2) }
                 if let c = e.comments, c > 0 { Text("\(c) inline \(c == 1 ? "comment" : "comments")").font(.caption).foregroundStyle(Theme.muted) }
             }
             .padding(.bottom, last ? 0 : Space.m).padding(.top, 2)
