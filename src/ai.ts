@@ -41,13 +41,14 @@ export async function stopAi() {
   sessions.clear();
 }
 
-function sessionConfig(pr: PrRef, headSha: string, systemPrompt: string, workingDirectory: string, model: string) {
+function sessionConfig(pr: PrRef, headSha: string, systemPrompt: string, workingDirectory: string, model: string, numbered = false) {
   const getFileTool = defineTool("get_file", {
     description: "Read a file of the PR repository at the PR head commit. Use it to see context around the diff.",
     parameters: z.object({ path: z.string().describe("Repository-relative path") }),
     skipPermission: true,
     handler: async ({ path }) => {
-      const text = await getFile(pr, path, headSha);
+      let text = await getFile(pr, path, headSha);
+      if (numbered) text = text.split("\n").map((l, i) => `${i + 1}\t${l}`).join("\n");
       return text.length > 200_000 ? `${text.slice(0, 200_000)}\n[truncated]` : text;
     },
   });
@@ -171,7 +172,7 @@ export async function suggestThreadReply(pr: PrRef, headSha: string, prompt: str
 export async function generateWalkthrough(pr: PrRef, headSha: string, prompt: string, onProgress?: Progress): Promise<WalkthroughOutput> {
   const c = getClient();
   const session = await c.createSession(
-    sessionConfig(pr, headSha, buildWalkthroughSystemPrompt(), await workDir(pr), await modelFor(pr)) as any,
+    sessionConfig(pr, headSha, buildWalkthroughSystemPrompt(), await workDir(pr), await modelFor(pr), true) as any,
   );
   const off = attachProgress(session, onProgress);
   try {

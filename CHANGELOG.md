@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.6.1]
+
+- Fix: the Walkthrough sometimes failed with "could not back its walkthrough". The AI now reads files with line numbers, citations whose lines are slightly off are moved to where the quoted code really is, and an empty answer is retried once.
+
 ## [1.6.0]
 
 - New Walkthrough tab (between Timeline and Review): on demand, the AI explains the PR in the order the feature works. Every statement cites a file and lines, and Multiverse checks the lines and the quoted code against the real files, dropping what it cannot back. Files no step mentions are listed.

@@ -18,9 +18,9 @@ test("keeps claims whose quote is in the cited lines and reads the snippet from 
   assert.equal(w.dropped, 0);
 });
 
-test("drops claims with a wrong quote, a missing file or lines out of range, and steps left empty", () => {
+test("drops claims with a wrong quote, a missing file or a quote found nowhere, and steps left empty", () => {
   const w = run([
-    step([claim("a.py", 1, 3, "invented"), claim("nope.py", 1, 1, "x"), claim("a.py", 2, 9, "new line"), claim("a.py", 2, 2, "new line")]),
+    step([claim("a.py", 1, 3, "invented"), claim("nope.py", 1, 1, "x"), claim("a.py", 2, 9, "ghost"), claim("a.py", 2, 2, "new line")]),
     step([claim("a.py", 1, 1, "nothing here")]),
   ]);
   assert.equal(w.steps.length, 1);
@@ -39,4 +39,18 @@ test("stores and clears a decision for an existing step only", () => {
   setDecision(w, 0, null);
   assert.deepEqual(w.decisions, {});
   assert.throws(() => setDecision(w, 3, "good"));
+});
+
+test("keeps a claim whose quote sits beyond the snippet cap, showing the quoted line", () => {
+  const long = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+  const w = verifyWalkthrough({ overview: "o", steps: [step([claim("long.py", 1, 40, "line 30")])] }, new Map([["long.py", long]]), indexDiff(diff), { key: "k", headSha: "s" });
+  const lines = w.steps[0].claims[0].snippet.map((l) => l.text);
+  assert.equal(lines.length, 12);
+  assert.ok(lines.includes("line 30"));
+});
+
+test("moves a claim whose lines are off to where the quote really is", () => {
+  const w = run([step([claim("a.py", 3, 3, "new line")])]);
+  assert.equal(w.steps[0].claims[0].startLine, 2);
+  assert.equal(w.dropped, 0);
 });

@@ -176,18 +176,23 @@ ${[...index.keys()].join("\n")}
 
 Diff:
 ${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`;
-    onProgress?.({ type: "status", text: "Writing the walkthrough" });
-    const out = await generateWalkthrough(pr, info.headRefOid, prompt, onProgress);
-    onProgress?.({ type: "status", text: "Checking the references" });
-    const paths = [...new Set(out.steps.flatMap((s) => s.claims.map((c) => c.path)))];
-    const files = new Map<string, string[]>();
-    await Promise.all(paths.map(async (p) => {
-      try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); } catch { /* a missing file fails its claims */ }
-    }));
-    const w = verifyWalkthrough(out, files, index, { key: prKey(pr), headSha: info.headRefOid });
-    if (!w.steps.length) throw new Error("The AI could not back its walkthrough with the code. Try again.");
-    await saveWalkthrough(w);
-    return w;
+    // The model sometimes answers with empty placeholder steps; one more try usually fixes it.
+    for (let attempt = 1; ; attempt++) {
+      onProgress?.({ type: "status", text: attempt > 1 ? "Trying again" : "Writing the walkthrough" });
+      const out = await generateWalkthrough(pr, info.headRefOid, prompt, onProgress);
+      onProgress?.({ type: "status", text: "Checking the references" });
+      const paths = [...new Set(out.steps.flatMap((s) => s.claims.map((c) => c.path)))];
+      const files = new Map<string, string[]>();
+      await Promise.all(paths.map(async (p) => {
+        try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); } catch { /* a missing file fails its claims */ }
+      }));
+      const w = verifyWalkthrough(out, files, index, { key: prKey(pr), headSha: info.headRefOid });
+      if (w.steps.length) {
+        await saveWalkthrough(w);
+        return w;
+      }
+      if (attempt === 2) throw new Error("The AI could not back its walkthrough with the code. Try again.");
+    }
   });
 }
 
