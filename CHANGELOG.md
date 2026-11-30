@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.16.0]
+
+- Diff: rewritten as a native AppKit view that draws only the lines on screen, so scrolling is as smooth as in a browser or IDE, even on very large files. Threads, drafts, Find, side by side, the minimap and drag-to-comment behave as before.
+- Fix: switching to side by side keeps you on the same line instead of leaving a blank pane.
+- Tests: 108 backend and 77 Swift, including new tests for the diff rules and layout.
+- Known gap: screen readers see the diff as a single element, not line by line.
+
 ## [1.15.6]
 
 - Diff: files up to 2500 rows are laid out at once instead of lazily, so scrolling no longer jumps when the app guesses the height of rows it has not drawn yet.

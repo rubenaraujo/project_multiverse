@@ -183,19 +183,13 @@ private struct FileDiff: View {
     @State private var expanded: [DiffLine]?
     @State private var expanding = false
     @State private var expandError: String?
-    @State private var target: CommentTarget?
-    // Plain boxes: updating them on every scroll frame must not re-run this whole view.
-    @State private var frames = FrameBox()
-    @State private var drag: (from: Int, to: Int)?  // indices into lines (unified) or into split rows
+    @State private var target: DiffTarget?
+    @State private var scroller = DiffScroller()
     @State private var toolbarW: CGFloat = 2000
     @State private var preview = false
     @AppStorage("showFileList") private var showFileList = true
-    @State private var dragSide = "RIGHT"
-    @State private var splitWidth: CGFloat = 0
     @AppStorage("diffSplit") private var split = false
     @State private var viewport = ViewportModel()
-
-    private static let gutter: CGFloat = 112
 
     private var lines: [DiffLine] { expanded ?? file.lines }
     @State private var splitMemo = SplitMemo()
@@ -203,15 +197,12 @@ private struct FileDiff: View {
     private var paired: (rows: [SplitRow], rowOf: [Int: Int]) { splitMemo.get(lines, key: "\(file.path)|\(lines.count)") }
     private var isMarkdown: Bool { ["md", "markdown"].contains((file.path as NSString).pathExtension.lowercased()) && !file.binary }
     private var canExpand: Bool { file.status != .deleted && !file.binary && file.lines.contains { $0.kind == .hunk } }
-    private var matches: [Int] {
-        guard !find.isEmpty else { return [] }
-        return lines.indices.filter { lines[$0].kind != .hunk && lines[$0].text.localizedCaseInsensitiveContains(find) }
-    }
+    private var matches: [Int] { DiffLogic.matches(lines, find: find) }
 
     /// Moves to the next or previous match; the scroll view reacts to `findTick`, since the field lives in the toolbar.
     private func step(_ delta: Int) {
         guard !matches.isEmpty else { return }
-        findIndex = (findIndex + delta + matches.count) % matches.count
+        findIndex = DiffLogic.step(from: findIndex, by: delta, count: matches.count)
         findTick += 1
     }
 
@@ -227,94 +218,12 @@ private struct FileDiff: View {
         catch { expandError = "Could not load the full file: \(error.localizedDescription)" }
     }
 
-    /// Where each GitHub thread is anchored: side + line number, falling back to the original line for outdated threads.
-    private func threadPlacement() -> (anchored: [String: [ReviewThread]], loose: [ReviewThread]) {
-        let visible = Set(lines.compactMap { l -> String? in
-            switch l.kind {
-            case .del: l.oldNo.map { "LEFT:\($0)" }
-            case .add, .ctx: l.newNo.map { "RIGHT:\($0)" }
-            default: nil
-            }
-        })
-        var anchored: [String: [ReviewThread]] = [:], loose: [ReviewThread] = []
-        for t in threads {
-            let side = t.diffSide ?? "RIGHT"
-            if let n = t.line ?? t.originalLine, visible.contains("\(side):\(n)") { anchored["\(side):\(n)", default: []].append(t) }
-            else { loose.append(t) }
-        }
-        return (anchored, loose)
-    }
+    private func threadPlacement() -> DiffLogic.Placement { DiffLogic.placement(lines: lines, threads: threads) }
 
-    private func threadsAfter(_ l: DiffLine, _ p: (anchored: [String: [ReviewThread]], loose: [ReviewThread])) -> [ReviewThread] {
-        switch l.kind {
-        case .del: l.oldNo.flatMap { p.anchored["LEFT:\($0)"] } ?? []
-        case .hunk, .meta: []
-        default: l.newNo.flatMap { p.anchored["RIGHT:\($0)"] } ?? []
-        }
-    }
-
-    private func index(at y: CGFloat) -> Int? {
-        let hit = frames.rows.filter { $0.value.minY <= y && y < $0.value.maxY }.keys.first
-        if let hit { return hit }
-        // Past the visible rows: clamp to the nearest known row so dragging beyond the edge still extends the block.
-        guard let top = frames.rows.min(by: { $0.value.minY < $1.value.minY }), let bottom = frames.rows.max(by: { $0.value.maxY < $1.value.maxY }) else { return nil }
-        return y < top.value.minY ? top.key : bottom.key
-    }
-
-    private func number(_ l: DiffLine, _ side: String) -> Int? { side == "LEFT" ? (l.kind == .del ? l.oldNo : nil) : (l.kind == .del ? nil : l.newNo) }
-    private func side(of l: DiffLine) -> String { l.kind == .del ? "LEFT" : "RIGHT" }
-
-    /// Lines covered by the drag on the side of the row where it started.
-    private func covered(_ d: (from: Int, to: Int)) -> (side: String, numbers: [Int: Int])? {
-        guard lines.indices.contains(d.from), lines.indices.contains(d.to) else { return nil }
-        let sd = side(of: lines[d.from])
-        var out: [Int: Int] = [:]
-        for i in min(d.from, d.to)...max(d.from, d.to) {
-            if let n = number(lines[i], sd) { out[i] = n }
-        }
-        return out.isEmpty ? nil : (sd, out)
-    }
-
-    /// Same as `covered`, for the side-by-side layout, where a drag stays on the half where it started.
-    private func coveredSplit(_ d: (from: Int, to: Int)) -> (side: String, numbers: [Int: Int])? {
-        let rows = paired.rows
-        guard rows.indices.contains(d.from), rows.indices.contains(d.to) else { return nil }
-        var out: [Int: Int] = [:]
-        for i in min(d.from, d.to)...max(d.from, d.to) {
-            let n = dragSide == "LEFT" ? rows[i].left.flatMap { $0.kind == .del ? $0.oldNo : nil } : rows[i].right.flatMap { $0.kind == .del ? nil : $0.newNo }
-            if let n { out[i] = n }
-        }
-        return out.isEmpty ? nil : (dragSide, out)
-    }
-
-    private static let splitGutter: CGFloat = 56
-
-    /// Which half's line numbers a drag started on, if any.
-    private func splitSide(at x: CGFloat) -> String? {
-        if x < Self.splitGutter { return "LEFT" }
-        let mid = splitWidth / 2
-        return x >= mid && x < mid + Self.splitGutter ? "RIGHT" : nil
-    }
-
-    private func finish(_ d: (from: Int, to: Int)) {
-        guard let c = split ? coveredSplit(d) : covered(d), let lo = c.numbers.values.min(), let hi = c.numbers.values.max() else { return }
-        target = CommentTarget(path: file.path, first: lo, last: hi == lo ? nil : hi, side: c.side)
-    }
-
-    private func commentKeys(_ l: DiffLine) -> [String] {
-        [l.kind != .del ? l.newNo.map { "RIGHT:\($0)" } : nil, l.kind == .del ? l.oldNo.map { "LEFT:\($0)" } : nil].compactMap { $0 }
-    }
-
-    /// Existing threads and proposed comments shown right under a line.
-    @ViewBuilder private func annotations(_ l: DiffLine, _ placed: (anchored: [String: [ReviewThread]], loose: [ReviewThread]), _ byLine: [String: [DraftComment]]) -> some View {
-        ForEach(threadsAfter(l, placed)) { t in ThreadInline(thread: t, me: me) }
-        ForEach(commentKeys(l).flatMap { byLine[$0] ?? [] }) { c in InlineComment(comment: c) }
-    }
-
-    private func minimapItems(byLine: [String: [DraftComment]], placed: (anchored: [String: [ReviewThread]], loose: [ReviewThread])) -> [DiffMinimap.Item] {
+    private func minimapItems(byLine: [String: [DraftComment]], placed: DiffLogic.Placement) -> [DiffMinimap.Item] {
         func marked(_ l: DiffLine?) -> Bool {
             guard let l else { return false }
-            return commentKeys(l).contains { byLine[$0] != nil || placed.anchored[$0] != nil }
+            return DiffLogic.commentKeys(l).contains { byLine[$0] != nil || placed.anchored[$0] != nil }
         }
         func tint(_ l: DiffLine?) -> Color? { l?.kind == .add ? Theme.accent.opacity(0.7) : l?.kind == .del ? Theme.danger.opacity(0.7) : nil }
         if split {
@@ -404,74 +313,24 @@ private struct FileDiff: View {
             } else {
                 let byLine = Dictionary(grouping: comments, by: { "\($0.side):\($0.line)" })
                 let placed = threadPlacement()
-                let selection = drag.flatMap { split ? coveredSplit($0) : covered($0) }
-                ScrollViewReader { proxy in
                 HStack(spacing: 0) {
-                ScrollView {
-                    // Up to a few thousand rows the whole file is laid out at once: a lazy stack has to guess the height of rows it has not drawn, and the content jumps when the guess is wrong.
-                    DiffStack(lazy: lines.count > 2500) {
-                        ForEach(placed.loose) { t in ThreadInline(thread: t, me: me) }
-                        if split {
-                            ForEach(Array(paired.rows.enumerated()), id: \.element.id) { i, row in
-                                SplitDiffRow(row: row, path: file.path, find: find, flash: flash,
-                                             selectedLeft: selection?.side == "LEFT" && selection?.numbers[i] != nil,
-                                             selectedRight: selection?.side == "RIGHT" && selection?.numbers[i] != nil) { l, sd in
-                                    guard let n = sd == "LEFT" ? l.oldNo : l.newNo else { return }
-                                    target = CommentTarget(path: file.path, first: n, last: nil, side: sd)
-                                }
-                                .background(GeometryReader { g in Color.clear.preference(key: RowFrames.self, value: [i: g.frame(in: .named("diff"))]) })
-                                if let l = row.left, l.kind == .del { annotations(l, placed, byLine) }
-                                if let r = row.right, r.kind != .del { annotations(r, placed, byLine) }
-                            }
-                        } else {
-                            ForEach(Array(lines.enumerated()), id: \.element.id) { i, l in
-                                DiffRow(line: l, index: i, path: file.path, find: find, selected: selection?.numbers[i] != nil || flash == l.id) {
-                                    guard let n = number(l, side(of: l)) else { return }
-                                    target = CommentTarget(path: file.path, first: n, last: nil, side: side(of: l))
-                                }
-                                annotations(l, placed, byLine)
-                            }
+                    NativeDiffView(lines: lines, rows: split ? paired.rows : [], split: split, path: file.path, find: find, flash: flash,
+                                   placed: placed, byLine: byLine, me: me, store: store, scroller: scroller, viewport: viewport) { target = $0 }
+                        .onChange(of: findTick) {
+                            if matches.indices.contains(findIndex) { scroller.scrollTo(scrollId(lines[matches[findIndex]].id)) }
                         }
-                    }
-                    .coordinateSpace(name: "diff")
-                    .background(GeometryReader { g in
-                        Color.clear.onAppear { splitWidth = g.size.width }.onChange(of: g.size.width) { splitWidth = g.size.width }
-                    })
-                    .onPreferenceChange(RowFrames.self) { frames.rows = $0 }
-                    .gesture(
-                        DragGesture(minimumDistance: 6, coordinateSpace: .named("diff"))
-                            .onChanged { v in
-                                if split {
-                                    guard let sd = splitSide(at: v.startLocation.x) else { return }
-                                    dragSide = sd
-                                } else if v.startLocation.x >= Self.gutter { return }
-                                if let a = index(at: v.startLocation.y), let b = index(at: v.location.y) { drag = (a, b) }
+                        .onChange(of: find) { if let f = matches.first { scroller.scrollTo(scrollId(lines[f].id)) } }
+                        .task(id: store.focusLine) {
+                            guard let t = store.focusLine, t.path == file.path else { return }
+                            try? await Task.sleep(for: .milliseconds(120))
+                            if let l = lines.first(where: { t.side == "LEFT" ? ($0.kind == .del && $0.oldNo == t.line) : ($0.kind != .del && $0.newNo == t.line) }) {
+                                scroller.scrollTo(scrollId(l.id), animated: true)
+                                flash = l.id
+                                try? await Task.sleep(for: .seconds(2)); flash = nil
                             }
-                            .onEnded { _ in
-                                if let d = drag { finish(d) }
-                                drag = nil
-                            },
-                        including: .all
-                    )
-                    .help("Drag over the line numbers to comment a block of lines")
-                }
-                .modifier(ViewportTracker(viewport: viewport))
-                .onChange(of: findTick) {
-                    if matches.indices.contains(findIndex) { proxy.scrollTo(scrollId(lines[matches[findIndex]].id), anchor: .center) }
-                }
-                .onChange(of: find) { if let f = matches.first { proxy.scrollTo(scrollId(lines[f].id), anchor: .center) } }
-                .task(id: store.focusLine) {
-                    guard let t = store.focusLine, t.path == file.path else { return }
-                    try? await Task.sleep(for: .milliseconds(120))
-                    if let l = lines.first(where: { t.side == "LEFT" ? ($0.kind == .del && $0.oldNo == t.line) : ($0.kind != .del && $0.newNo == t.line) }) {
-                        animate { proxy.scrollTo(scrollId(l.id), anchor: .center) }
-                        flash = l.id
-                        try? await Task.sleep(for: .seconds(2)); flash = nil
-                    }
-                    store.focusLine = nil
-                }
-                DiffMinimap(items: minimapItems(byLine: byLine, placed: placed), viewport: viewport) { id in proxy.scrollTo(id, anchor: .top) }
-                }
+                            store.focusLine = nil
+                        }
+                    DiffMinimap(items: minimapItems(byLine: byLine, placed: placed), viewport: viewport) { id in scroller.scrollTo(id, center: false) }
                 }
             }
         }
@@ -479,89 +338,8 @@ private struct FileDiff: View {
     }
 }
 
-final class FrameBox { var rows: [Int: CGRect] = [:] }
-
-private struct DiffStack<Content: View>: View {
-    let lazy: Bool
-    @ViewBuilder let content: Content
-    var body: some View {
-        if lazy { LazyVStack(alignment: .leading, spacing: 0) { content } }
-        else { VStack(alignment: .leading, spacing: 0) { content } }
-    }
-}
-
-private struct RowFrames: PreferenceKey {
-    static let defaultValue: [Int: CGRect] = [:]
-    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) { value.merge(nextValue()) { $1 } }
-}
-
-private struct CommentTarget: Identifiable {
-    let path: String
-    let first: Int
-    let last: Int?
-    let side: String
-    var id: String { "\(path):\(side):\(first)-\(last ?? first)" }
-}
-
-private struct DiffRow: View {
-    let line: DiffLine
-    let index: Int
-    let path: String
-    let find: String
-    let selected: Bool
-    let onComment: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Text(line.oldNo.map(String.init) ?? "").frame(width: 48, alignment: .trailing).padding(.trailing, 6)
-                .frame(maxHeight: .infinity, alignment: .top).background(selected ? Theme.selectedBg : gutter(del: true))
-            Text(line.newNo.map(String.init) ?? "").frame(width: 48, alignment: .trailing).padding(.trailing, 6)
-                .frame(maxHeight: .infinity, alignment: .top).background(selected ? Theme.selectedBg : gutter(del: false))
-            Text(sign).frame(width: 20).foregroundStyle(signColor)
-            Text(content)
-                .foregroundStyle(line.kind == .hunk ? Theme.info : Theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .foregroundStyle(Theme.muted)
-        .font(Theme.mono)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 1)
-        .background(selected ? Theme.selectedBg : bg)
-        .overlay(alignment: .leading) {
-            if (hover || selected) && line.kind != .hunk {
-                Button(action: onComment) {
-                    Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.s))
-                }
-                .buttonStyle(.plain).padding(.leading, 52)
-                .help("Add a comment on this line. Drag over the line numbers to select a block.")
-                .accessibilityLabel("Add comment on this line")
-            }
-        }
-        .background(GeometryReader { g in Color.clear.preference(key: RowFrames.self, value: [index: g.frame(in: .named("diff"))]) })
-        .onHover { hover = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(kindName)\(line.newNo.map { " line \($0)" } ?? ""): \(line.text)")
-    }
-
-    private var content: AttributedString { diffContent(line, path: path, find: find) }
-
-    private func gutter(del: Bool) -> Color {
-        switch line.kind {
-        case .add: del ? .clear : Theme.addGutter
-        case .del: del ? Theme.delGutter : .clear
-        default: .clear
-        }
-    }
-    private var sign: String { line.kind == .add ? "+" : line.kind == .del ? "−" : "" }
-    private var signColor: Color { line.kind == .add ? Theme.accent : line.kind == .del ? Theme.danger : Theme.muted }
-    private var kindName: String { line.kind == .add ? "Added" : line.kind == .del ? "Removed" : "Context" }
-    private var bg: Color { line.kind == .add ? Theme.addBg : line.kind == .del ? Theme.delBg : line.kind == .hunk ? Theme.hunkBg : .clear }
-}
-
 /// A proposed or manual comment shown under its line, like a review thread on GitHub.
-private struct InlineComment: View {
+struct InlineComment: View {
     @Environment(Store.self) private var store
     let comment: DraftComment
     var body: some View {
@@ -606,7 +384,7 @@ private struct InlineComment: View {
 }
 
 /// An existing review thread on GitHub (yours or somebody else's), shown under its line.
-private struct ThreadInline: View {
+struct ThreadInline: View {
     @Environment(Store.self) private var store
     let thread: ReviewThread
     let me: String
@@ -647,7 +425,7 @@ private struct ThreadInline: View {
 }
 
 /// Fills the gaps between hunks with the unchanged lines of the file, so the whole file can be read in the diff.
-private func expandContext(_ lines: [DiffLine], content: String) -> [DiffLine] {
+func expandContext(_ lines: [DiffLine], content: String) -> [DiffLine] {
     var src = content.components(separatedBy: "\n")
     if src.last == "" { src.removeLast() }
     var out: [DiffLine] = []

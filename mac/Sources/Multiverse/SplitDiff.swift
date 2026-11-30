@@ -66,107 +66,20 @@ func diffContent(_ line: DiffLine, path: String, find: String) -> AttributedStri
     return t
 }
 
-struct SplitDiffRow: View {
-    let row: SplitRow
-    let path: String
-    let find: String
-    let flash: Int?
-    var selectedLeft = false
-    var selectedRight = false
-    let onComment: (DiffLine, String) -> Void
-
-    var body: some View {
-        if let h = row.full {
-            Text(h.text).font(Theme.mono).foregroundStyle(h.kind == .hunk ? Theme.info : Theme.muted)
-                .padding(.vertical, 2).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(h.kind == .hunk ? Theme.hunkBg : .clear)
-        } else {
-            HStack(spacing: 0) {
-                SplitHalf(line: row.left, side: "LEFT", path: path, find: find, flash: flash, selected: selectedLeft, onComment: onComment)
-                Rectangle().fill(Theme.border).frame(width: 1)
-                SplitHalf(line: row.right, side: "RIGHT", path: path, find: find, flash: flash, selected: selectedRight, onComment: onComment)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-private struct SplitHalf: View {
-    let line: DiffLine?
-    let side: String
-    let path: String
-    let find: String
-    let flash: Int?
-    let selected: Bool
-    let onComment: (DiffLine, String) -> Void
-    @State private var hover = false
-
-    private var commentable: Bool { line != nil && (side == "RIGHT" || line?.kind == .del) }
-    private var number: Int? { side == "LEFT" ? line?.oldNo : line?.newNo }
-    private var highlighted: Bool { selected || (line.map { flash == $0.id } ?? false) }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Text(number.map(String.init) ?? "").frame(width: 44, alignment: .trailing).padding(.trailing, 6)
-                .frame(maxHeight: .infinity, alignment: .top).background(highlighted ? Theme.selectedBg : gutter)
-            Text(sign).frame(width: 16).foregroundStyle(line?.kind == .add ? Theme.accent : Theme.danger)
-            Text(line.map { diffContent($0, path: path, find: find) } ?? AttributedString(" "))
-                .foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .foregroundStyle(Theme.muted)
-        .font(Theme.mono)
-        .padding(.vertical, 1)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(highlighted ? Theme.selectedBg : bg)
-        .overlay(alignment: .leading) {
-            if hover && commentable, let line {
-                Button { onComment(line, side) } label: {
-                    Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Color.accentColor, in: RoundedRectangle(cornerRadius: Radius.s))
-                }
-                .buttonStyle(.plain).padding(.leading, 46).help("Add a comment on this line").accessibilityLabel("Add comment on this line")
-            }
-        }
-        .onHover { hover = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(line.map { "\(side == "LEFT" ? "Before" : "After") line \(number ?? 0): \($0.text)" } ?? "Empty")
-    }
-
-    private var sign: String { line?.kind == .add ? "+" : line?.kind == .del ? "−" : "" }
-    private var gutter: Color { line?.kind == .add ? Theme.addGutter : line?.kind == .del ? Theme.delGutter : .clear }
-    private var bg: Color {
-        switch line?.kind {
-        case .add: Theme.addBg
-        case .del: Theme.delBg
-        case nil: Color.black.opacity(0.18)
-        default: .clear
-        }
-    }
-}
-
 /// Narrow overview of the whole file next to the diff: changed lines, comments, and the part currently on screen. Click or drag to jump.
 struct DiffMinimap: View {
-    struct Item { let id: Int; let tint: Color?; let marked: Bool }
+    struct Item: Equatable { let id: Int; let tint: Color?; let marked: Bool }
     let items: [Item]
     /// Visible part of the content as fractions: top offset and height.
     let viewport: ViewportModel
     let onJump: (Int) -> Void
 
     var body: some View {
-        let vp = viewport.value
         GeometryReader { g in
-            Canvas { ctx, size in
-                let n = CGFloat(max(items.count, 1)), h = size.height / n
-                for (i, it) in items.enumerated() {
-                    let y = CGFloat(i) * h
-                    if let t = it.tint { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: max(h, 1))), with: .color(t)) }
-                }
-                for (i, it) in items.enumerated() where it.marked {
-                    ctx.fill(Path(CGRect(x: 0, y: CGFloat(i) * h - 1.5, width: size.width, height: 4)), with: .color(Theme.warning))
-                }
-                let r = CGRect(x: 0, y: vp.x * size.height, width: size.width, height: max(vp.y * size.height, 6))
-                ctx.fill(Path(r), with: .color(.white.opacity(0.10)))
-                ctx.stroke(Path(r.insetBy(dx: 0.5, dy: 0.5)), with: .color(.white.opacity(0.35)), lineWidth: 1)
+            ZStack(alignment: .topLeading) {
+                // Separate views: scrolling only moves the window rectangle and must not redraw every row.
+                MinimapMarks(items: items).equatable()
+                MinimapWindow(viewport: viewport)
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
@@ -182,16 +95,31 @@ struct DiffMinimap: View {
     }
 }
 
-@Observable final class ViewportModel { var value = CGPoint(x: 0, y: 1) }
-
-struct ViewportTracker: ViewModifier {
-    let viewport: ViewportModel
-    func body(content: Content) -> some View {
-        if #available(macOS 15, *) {
-            content.onScrollGeometryChange(for: CGPoint.self) { g in
-                let total = max(g.contentSize.height, 1)
-                return CGPoint(x: g.contentOffset.y / total, y: g.containerSize.height / total)
-            } action: { _, new in viewport.value = new }
-        } else { content }
+private struct MinimapMarks: View, Equatable {
+    let items: [DiffMinimap.Item]
+    var body: some View {
+        Canvas { ctx, size in
+            let n = CGFloat(max(items.count, 1)), h = size.height / n
+            for (i, it) in items.enumerated() {
+                if let t = it.tint { ctx.fill(Path(CGRect(x: 0, y: CGFloat(i) * h, width: size.width, height: max(h, 1))), with: .color(t)) }
+            }
+            for (i, it) in items.enumerated() where it.marked {
+                ctx.fill(Path(CGRect(x: 0, y: CGFloat(i) * h - 1.5, width: size.width, height: 4)), with: .color(Theme.warning))
+            }
+        }
     }
 }
+
+private struct MinimapWindow: View {
+    let viewport: ViewportModel
+    var body: some View {
+        let vp = viewport.value
+        Canvas { ctx, size in
+            let r = CGRect(x: 0, y: vp.x * size.height, width: size.width, height: max(vp.y * size.height, 6))
+            ctx.fill(Path(r), with: .color(.white.opacity(0.10)))
+            ctx.stroke(Path(r.insetBy(dx: 0.5, dy: 0.5)), with: .color(.white.opacity(0.35)), lineWidth: 1)
+        }
+    }
+}
+
+@Observable final class ViewportModel { var value = CGPoint(x: 0, y: 1) }
