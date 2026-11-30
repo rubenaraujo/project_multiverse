@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.12.0]
+
+- Timeline filters: "Since my last review" (on by default when you already reviewed the PR), Commits, Reviews and Comments toggles, and "Hide bots" when bots are present. State changes like merged, closed and force-push are always shown.
+
 ## [1.11.0]
 
 - Settings → AI model has a new "Writing tools model" for Rewrite with AI, Check with AI and suggested thread replies, so they can run on a faster, cheaper model than the review. Default is "Same as review"; profiles can override it. The model lists now show a price tier ($ to $$$$) next to each model.
