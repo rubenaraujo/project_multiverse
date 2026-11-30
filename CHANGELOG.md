@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.12.2]
+
+- README and the welcome sheet brought up to date: new tabs, Walkthrough, Timeline filters, Check and Rewrite with AI, the writing model and the Submit bar.
+
 ## [1.12.1]
 
 - Timeline: "Since my last review" is off by default; turn it on when you want it.

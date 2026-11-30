@@ -350,6 +350,8 @@ struct WelcomeSheet: View {
     private let points: [(icon: String, title: String, text: String)] = [
         ("tray.full", "Needs attention", "PRs waiting on you: requested, assigned, or where the author answered your comments."),
         ("sparkles", "AI review, you decide", "Run a review, accept or drop each comment, then submit. You can also approve without AI (⇧A)."),
+        ("map", "Walkthrough", "Let the AI walk you through the change step by step, checked against the real code, and turn doubts into comments."),
+        ("checkmark.shield", "Check and rewrite your comments", "When you write a comment, ask the AI whether it holds up or to rewrite it. You choose whether to keep the rewrite."),
         ("paperplane", "Undo before sending", "Submits wait a few seconds so you can undo (⌘Z). For testing, turn on dry run in Settings → Posting."),
         ("keyboard", "Built for the keyboard", "n / p switch PR, 1–5 switch tab, ? lists every shortcut."),
     ]

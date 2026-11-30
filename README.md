@@ -1,6 +1,6 @@
 # Multiverse
 
-Local app that wraps the code-review skill: live pending PRs, AI-drafted comments, follow-up questions, diff view, review submission, and editing of the review rules. Backend in Node/TypeScript using the GitHub Copilot SDK; native macOS SwiftUI app on top (`mac/`).
+Local app that wraps the code-review skill: live pending PRs, AI-drafted comments, a guided walkthrough of each PR, follow-up questions, diff view, a timeline, review submission, and editing of the review rules. Backend in Node/TypeScript using the GitHub Copilot SDK; native macOS SwiftUI app on top (`mac/`).
 
 ## Install (macOS app)
 
@@ -77,7 +77,7 @@ Nothing touches GitHub or your data: backend tests run against a temporary data 
 
 ## Not done yet
 
-Notarization (needs an Apple Developer ID), universal (Intel) builds, auto-update. Sorting by diff size (size isn't in the list data). Real posting is untested (only dry run was exercised) and should first be tried on a throwaway PR.
+Notarization (needs an Apple Developer ID) and universal (Intel) builds. Sorting by diff size (size isn't in the list data). Real posting is untested (only dry run was exercised) and should first be tried on a throwaway PR.
 
 ## Native macOS app (SwiftUI, dark)
 
@@ -85,8 +85,10 @@ Notarization (needs an Apple Developer ID), universal (Intel) builds, auto-updat
 
 - Sidebar with live pending PRs grouped by repository (multi-select, per-PR status: reviewing / queued / review ready / outdated).
 - Review one, the selected, those without a review, or all (up to "Parallel reviews" at a time, set in Settings). You can keep working on another PR meanwhile.
-- Write your own comments: "Add comment" in the Review tab, or hover a diff line and click +. They can cover a block of lines (drag over the line numbers in the diff, or fill "To line"). "Rewrite with AI" rewrites your text following your rules and style and may suggest code. They are accepted by default, validated against the diff, and kept when the AI review is re-run.
-- Review / Diff / Ask AI / Submit as flat underlined tabs under the PR header, with count badges. Discard an AI review; "Accept all" comments; existing GitHub threads show in the diff.
+- Write your own comments: "Add comment" in the Review tab, or hover a diff line and click +. They can cover a block of lines (drag over the line numbers in the diff, or fill "To line"). "Check with AI" reads the code and tells you whether what you wrote holds up (backed, partly right, or not supported); "Rewrite with AI" proposes a rewrite following your rules and style (and maybe code) that you accept with "Use this" or reject with "Keep mine". They are accepted by default, validated against the diff, and kept when the AI review is re-run.
+- Review / Walkthrough / Diff / Ask AI / Timeline as flat underlined tabs under the PR header, with count badges. Review is the default. A **Submit review** bar at the bottom of every tab shows the accepted-comments counter, "Accept all" and opens the Submit sheet (verdict, message, threads to resolve).
+- **Walkthrough**: on demand, the AI explains the change step by step (cached per commit) so you review the feature and not just the diff. Every claim cites a file, lines and a verbatim quote that the backend checks against the real code; claims it cannot prove are dropped and doubts become questions under "What to check". Files no step covers are listed. Per step: Looks good, I have a doubt or Problem; the last two open a form (with Check and Rewrite with AI) that adds a comment on the cited code to Review (doubt = optional, problem = blocker). "Clear" resets your decisions; Submit opens on Request changes when you have accepted blockers.
+- **Timeline**: what happened to the PR by day, with filters for "Since my last review" (off by default), commits, reviews, comments and bots. Discard an AI review; "Accept all" comments; existing GitHub threads show in the diff.
 - Sidebar: "Needs me" vs "All involved" scopes, search, filters (hide drafts, unreviewed, author) and sort (repo / latest commit / title).
 - Diff: files grouped by folder, per-file "Viewed" (persisted per head commit) with progress, syntax highlighting, Find in file, Expand all context.
 - Proposed comments in the Diff can be accepted or dropped in place (with Undo). The toolbar Refresh shows progress while checking for new PRs.
@@ -102,12 +104,12 @@ Notarization (needs an Apple Developer ID), universal (Intel) builds, auto-updat
 
 ### Settings (⌘,)
 
-Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh interval; review rules (toggle, edit, add, delete per rule or area, stored in `skill/references/review-rules.md`, switched-off rules are written as `- [ ] ...` and never sent to the model); strictness, tone, length, language, max comments and your own instructions; AI model; and whether posting is allowed. Stored in `~/.multiverse/settings.json`.
+Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh interval; review rules (toggle, edit, add, delete per rule or area, stored in `skill/references/review-rules.md`, switched-off rules are written as `- [ ] ...` and never sent to the model); strictness, tone, length, language, max comments and your own instructions; AI model (one for reviews and a cheaper, faster "writing tools" model for Check, Rewrite and thread replies, with a $ to $$$$ price tier per model); and whether posting is allowed. Stored in `~/.multiverse/settings.json`.
 
 **Host, sources and profiles.** Nothing is tied to one company or account:
 - *Account*: pick the GitHub host (automatic, any host `gh` is signed in to, or custom). A warning shows when Copilot is signed in to a different host.
 - *PR sources*: which PRs count as waiting for you (review requested, my teams, assignee, reviewed before), drafts, hide-if-already-reviewed, organizations, extra GitHub search qualifiers, result limit and a Test button.
-- *Profiles*: per-repository glob (e.g. `acme/api-*`) overrides of strictness, tone, length, language, max comments, suggestion blocks and model, extra instructions, and optionally their own review rules (picked in the Review rules scope menu).
+- *Profiles*: per-repository glob (e.g. `acme/api-*`) overrides of strictness, tone, length, language, max comments, suggestion blocks, model and writing model, extra instructions, and optionally their own review rules (picked in the Review rules scope menu).
 - *Import / Export*: XML with settings, sources, profiles and rules. The host and the posting permission are never exported or imported.
 - The skill texts use `{{host}}` and `{{user}}` placeholders, filled in when prompts are built.
 
@@ -115,13 +117,13 @@ Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh inter
 - PR cards show size (+/−, files), CI state and approvals. Sort by Priority, Waiting longest or Smallest diff.
 - Settings → Account → "More hosts" searches several GitHub hosts at once (each needs `gh auth login`). PRs carry their host; drafts on extra hosts are keyed `host/owner/repo#n`.
 - Accepted comments become **Posted** after a real submit and are never sent twice. The sidebar shows "N to submit" / "Submitted".
-- The Submit tab warns before posting (approve with blockers, request changes without blockers, undecided comments, stale draft).
+- The Submit sheet warns before posting (approve with blockers, request changes without blockers, undecided comments, stale draft).
 - Click a comment's `path:line` to jump to and highlight the diff line; "Show in review" in the diff jumps back.
-- Approve or comment without an AI review: the **Approve** button in the PR header, or the Submit tab, which works without a draft. Once you submit for real, the PR leaves "Needs attention" until new commits arrive or the author answers you again.
+- Approve or comment without an AI review: the **Approve** button in the PR header, or the Submit sheet, which works without a draft. Once you submit for real, the PR leaves "Needs attention" until new commits arrive or the author answers you again.
 - **Threads** (Review tab): only threads you started are listed; a switch adds other reviewers' threads, marked "Started by X". Open threads with replies since your last comment are highlighted and sorted first. The AI drafts an answer to each new reply automatically (it also says whether to close the thread); send it, send & resolve, edit it, write your own, or just resolve. Resolved threads can be reopened. Posting honours dry run.
 - **Author replied**: a PR also needs your attention when its author has dealt with **all** your open review threads (answered each one or resolved it) and you have not replied or submitted a review since. One thread still unanswered keeps the badge away, even without new commits. It shows an "Author replied" badge and notifies once per new reply. Needs "PRs I reviewed before" enabled in PR sources.
 - "Ready to merge" chip: approved, checks passing and no conflicts (GitHub `mergeStateStatus` is `CLEAN`). Conflicts and "behind base" are flagged too.
-- Single-key shortcuts (ignored while typing): `n`/`p` next/previous PR, `1`–`4` tabs, `/` quick open, `⇧A` approve, `?` help. In Review: `j`/`k` move between comments, `a` accept, `d` drop, `o` open in the diff.
+- Single-key shortcuts (ignored while typing): `n`/`p` next/previous PR, `1`–`5` tabs, `/` quick open, `⇧A` approve, `?` help. In Review: `j`/`k` move between comments, `a` accept, `d` drop, `o` open in the diff.
 - Diff: unified or side-by-side layout (toggle in the file header) and a minimap with changes, comments and the visible area; click it to jump.
 - Alerts (Settings → Pull requests): red count on the Dock icon and a notification when a new PR needs your attention. macOS must allow notifications and "Badge app icon" for Multiverse.
 - Safety and feedback: real review submits (not approvals) wait a few seconds with an **Undo** (⌘Z; Settings → Posting, 0–10 s), posting is on by default (a banner shows only in dry-run mode, which Settings → Posting turns on for testing), and reviews show progress (step, files read, elapsed) with **Cancel**.
