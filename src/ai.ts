@@ -18,11 +18,11 @@ function getClient() {
   return (client ??= new CopilotClient());
 }
 
-export async function listModels(): Promise<{ id: string; name: string }[]> {
+export async function listModels(): Promise<{ id: string; name: string; cost?: number }[]> {
   const c = getClient();
   await c.start();
   const models = await c.listModels();
-  return models.map((m: any) => ({ id: m.id, name: m.name ?? m.id }));
+  return models.map((m: any) => ({ id: m.id, name: m.name ?? m.id, cost: m.billing?.tokenPrices?.outputPrice ?? m.billing?.multiplier }));
 }
 
 export async function copilotAuth(): Promise<{ isAuthenticated: boolean; login?: string; host?: string; authType?: string; statusMessage?: string }> {
@@ -64,6 +64,12 @@ function sessionConfig(pr: PrRef, headSha: string, systemPrompt: string, working
 }
 
 const modelFor = async (pr: PrRef) => effectiveSettings(slug(pr), await loadSettings()).model;
+
+/** Rewrite, check and reply drafting can run on a cheaper, faster model than the review. */
+const writingModelFor = async (pr: PrRef) => {
+  const s = effectiveSettings(slug(pr), await loadSettings());
+  return s.writingModel && s.writingModel !== "same" ? s.writingModel : s.model;
+};
 
 async function workDir(pr: PrRef) {
   const dir = join(config.dataDir, "work", prKey(pr).replace(/[^\w.-]+/g, "_"));
@@ -145,7 +151,7 @@ export async function ask(
 export async function polishComment(pr: PrRef, headSha: string, prompt: string): Promise<PolishOutput> {
   const c = getClient();
   const session = await c.createSession(
-    sessionConfig(pr, headSha, await buildPolishSystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+    sessionConfig(pr, headSha, await buildPolishSystemPrompt(slug(pr)), await workDir(pr), await writingModelFor(pr)) as any,
   );
   try {
     return PolishSchema.parse(await session.sendAndWait({ prompt }, PolishSchema, 3 * 60_000));
@@ -158,7 +164,7 @@ export async function polishComment(pr: PrRef, headSha: string, prompt: string):
 export async function validateComment(pr: PrRef, headSha: string, prompt: string): Promise<ValidateOutput> {
   const c = getClient();
   const session = await c.createSession(
-    sessionConfig(pr, headSha, await buildValidateSystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+    sessionConfig(pr, headSha, await buildValidateSystemPrompt(slug(pr)), await workDir(pr), await writingModelFor(pr)) as any,
   );
   try {
     return ValidateSchema.parse(await session.sendAndWait({ prompt }, ValidateSchema, 3 * 60_000));
@@ -171,7 +177,7 @@ export async function validateComment(pr: PrRef, headSha: string, prompt: string
 export async function suggestThreadReply(pr: PrRef, headSha: string, prompt: string): Promise<ReplyOutput> {
   const c = getClient();
   const session = await c.createSession(
-    sessionConfig(pr, headSha, await buildReplySystemPrompt(slug(pr)), await workDir(pr), await modelFor(pr)) as any,
+    sessionConfig(pr, headSha, await buildReplySystemPrompt(slug(pr)), await workDir(pr), await writingModelFor(pr)) as any,
   );
   try {
     const out = ReplySchema.parse(await session.sendAndWait({ prompt }, ReplySchema, 3 * 60_000));

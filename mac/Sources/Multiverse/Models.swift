@@ -188,6 +188,7 @@ struct StyleOverride: Codable, Equatable {
     var maxComments: Int?
     var suggestionBlocks: Bool?
     var model: String?
+    var writingModel: String?
 }
 
 struct Profile: Codable, Equatable, Identifiable {
@@ -216,6 +217,7 @@ struct AppSettings: Codable, Equatable {
     var pollSeconds = 120
     var parallelReviews = 2
     var model = "auto"
+    var writingModel = "same"
     var strictness = "balanced"
     var maxComments = 0
     var tone = "friendly"
@@ -242,7 +244,14 @@ struct RuleSection: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey { case kind, title, note, items }
 }
 
-struct ModelOption: Codable, Identifiable, Hashable { let id: String; let name: String }
+struct ModelOption: Codable, Identifiable, Hashable {
+    let id: String; let name: String; var cost: Double?
+    /// Name with a price tier from the output-token price ($ cheapest, $$$$ most expensive), so cheaper models are easy to spot.
+    var label: String {
+        guard let c = cost else { return name }
+        return "\(name) · " + String(repeating: "$", count: c <= 150 ? 1 : c <= 600 ? 2 : c <= 1000 ? 3 : 4)
+    }
+}
 
 struct DraftInfo: Codable, Hashable {
     let key: String

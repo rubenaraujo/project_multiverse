@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.11.0]
+
+- Settings → AI model has a new "Writing tools model" for Rewrite with AI, Check with AI and suggested thread replies, so they can run on a faster, cheaper model than the review. Default is "Same as review"; profiles can override it. The model lists now show a price tier ($ to $$$$) next to each model.
+- "Submit review" is now one bar at the bottom of every tab, next to the accepted-comments counter, instead of a button in the header. The "Skip AI and submit" button is gone because the bar is always there.
+
 ## [1.10.0]
 
 - Walkthrough: a "Clear" link next to the progress count wipes your decisions on that walkthrough (with a confirmation). Comments you already added to Review stay.

@@ -325,11 +325,11 @@ private struct ModelPane: View {
     @Environment(SettingsModel.self) private var model
     var body: some View {
         @Bindable var model = model
-        Pane(title: "AI model", subtitle: "The Copilot model used to review PRs and answer your questions.") {
+        Pane(title: "AI model", subtitle: "The Copilot models used to review PRs and to help you write comments.") {
             Group2(title: "Model", help: "Auto lets Copilot pick the best available model. Changing it applies to new reviews; open conversations keep their session.") {
                 Picker("Model", selection: $model.settings.model) {
                     Text("Auto (recommended)").tag("auto")
-                    ForEach(model.models.filter { $0.id != "auto" }) { Text($0.name).tag($0.id) }
+                    ForEach(model.models.filter { $0.id != "auto" }) { Text($0.label).tag($0.id) }
                     if model.settings.model != "auto" && !model.models.contains(where: { $0.id == model.settings.model }) {
                         Text(model.settings.model).tag(model.settings.model)
                     }
@@ -343,6 +343,17 @@ private struct ModelPane: View {
                         Button("Retry") { Task { await model.loadModels() } }.buttonStyle(.borderless)
                     }.font(.caption)
                 }
+            }
+            Group2(title: "Writing tools model", help: "Used for Rewrite with AI, Check with AI and suggested thread replies. A faster, cheaper model is usually enough here. The $ signs after each name show its price: $ is the cheapest, $$$$ the most expensive.") {
+                Picker("Writing model", selection: $model.settings.writingModel) {
+                    Text("Same as review").tag("same")
+                    Text("Auto").tag("auto")
+                    ForEach(model.models.filter { $0.id != "auto" }) { Text($0.label).tag($0.id) }
+                    if !["same", "auto"].contains(model.settings.writingModel) && !model.models.contains(where: { $0.id == model.settings.writingModel }) {
+                        Text(model.settings.writingModel).tag(model.settings.writingModel)
+                    }
+                }
+                .pickerStyle(.menu).fixedSize()
             }
             Group2(title: "Parallel reviews", help: "How many PRs are reviewed at the same time when you review several. Higher is faster but uses more of your Copilot quota at once.") {
                 Stepper(value: $model.settings.parallelReviews, in: 1...4) {

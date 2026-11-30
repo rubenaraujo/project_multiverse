@@ -26,10 +26,6 @@ struct Header: View {
             }
             .prominent((store.draft == nil && !accepted) || phase == .queued).tint(Color(nsColor: .systemBlue))
             .disabled(store.detail == nil).help("⌘↩")
-            if store.tab != .review {
-                Button { store.submitting = true } label: { Label(accepted ? "Submit review · \(acceptedCount)" : "Submit review", systemImage: "paperplane") }
-                    .prominent(accepted && phase != .queued).help("Choose the verdict and post")
-            }
         }
     }
 

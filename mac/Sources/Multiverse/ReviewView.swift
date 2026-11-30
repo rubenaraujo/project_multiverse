@@ -77,7 +77,6 @@ struct ReviewView: View {
                             Text("Run one to get comments you can accept, edit or drop.").font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Button("Skip AI and submit") { store.submitting = true }.buttonStyle(.bordered)
                     }
                     .padding(12).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
@@ -115,7 +114,6 @@ struct ReviewView: View {
         }
         .onChange(of: store.focusComment) { _, c in if let c { animate { proxy.scrollTo(c, anchor: .center) } } }
         .onAppear { if let c = store.focusComment { Task { try? await Task.sleep(for: .milliseconds(150)); animate { proxy.scrollTo(c, anchor: .center) } } } }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if store.draft?.comments.isEmpty == false { SubmitBar() } }
         .sheet(item: $editing) { c in EditSheet(comment: c) }
         .sheet(item: $asking) { c in AskSheet(comment: c) }
         .sheet(isPresented: $adding) { NewCommentSheet(path: store.diffFile ?? "", line: nil, side: "RIGHT") }
@@ -124,7 +122,7 @@ struct ReviewView: View {
 }
 
 /// Always-visible next step: shows what is selected to post and opens the Submit sheet.
-private struct SubmitBar: View {
+struct SubmitBar: View {
     @Environment(Store.self) private var store
 
     var body: some View {

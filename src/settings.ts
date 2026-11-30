@@ -36,6 +36,7 @@ export interface StyleOverride {
   maxComments?: number;
   suggestionBlocks?: boolean;
   model?: string;
+  writingModel?: string;
 }
 
 /** Rules and style applied to PRs of repositories matching a pattern; everything not set is inherited. */
@@ -66,6 +67,8 @@ export interface Settings {
   /** How many PR reviews the app runs at once when reviewing several. */
   parallelReviews: number;
   model: string;
+  /** Model for rewrite, check and reply drafting; "same" follows the review model. */
+  writingModel: string;
   strictness: "strict" | "balanced" | "thorough";
   /** 0 means no limit. */
   maxComments: number;
@@ -93,6 +96,7 @@ export const DEFAULTS: Settings = {
   pollSeconds: 120,
   parallelReviews: 2,
   model: config.model,
+  writingModel: "same",
   strictness: "balanced",
   maxComments: 0,
   tone: "friendly",
@@ -164,6 +168,7 @@ function sanitizeStyle(raw: any): StyleOverride {
   if (s.maxComments !== undefined && s.maxComments !== null && Number.isFinite(Number(s.maxComments))) out.maxComments = Math.min(50, Math.max(0, Math.round(Number(s.maxComments))));
   if (typeof s.suggestionBlocks === "boolean") out.suggestionBlocks = s.suggestionBlocks;
   if (typeof s.model === "string" && s.model.trim()) out.model = s.model.trim();
+  if (typeof s.writingModel === "string" && s.writingModel.trim()) out.writingModel = s.writingModel.trim();
   return out;
 }
 
@@ -196,6 +201,7 @@ export function sanitize(raw: any): Settings {
     pollSeconds: Math.min(3600, Math.max(30, Math.round(Number(s.pollSeconds)) || d.pollSeconds)),
     parallelReviews: Math.min(4, Math.max(1, Math.round(Number(s.parallelReviews)) || d.parallelReviews)),
     model: typeof s.model === "string" && s.model.trim() ? s.model.trim() : d.model,
+    writingModel: typeof s.writingModel === "string" && s.writingModel.trim() ? s.writingModel.trim() : d.writingModel,
     strictness: pick(s.strictness, ["strict", "balanced", "thorough"], d.strictness),
     maxComments: Math.min(50, Math.max(0, Math.round(Number(s.maxComments)) || 0)),
     tone: pick(s.tone, ["friendly", "neutral", "direct"], d.tone),

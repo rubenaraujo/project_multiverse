@@ -161,8 +161,16 @@ struct ProfilesPane: View {
                 OverrideRow(title: "Model", value: p.style.model, fallback: "auto") { b in
                     Picker("", selection: b) {
                         Text("Auto").tag("auto")
-                        ForEach(model.models) { Text($0.name).tag($0.id) }
+                        ForEach(model.models) { Text($0.label).tag($0.id) }
                         if b.wrappedValue != "auto" && !model.models.contains(where: { $0.id == b.wrappedValue }) { Text(b.wrappedValue).tag(b.wrappedValue) }
+                    }
+                }
+                OverrideRow(title: "Writing model", value: p.style.writingModel, fallback: "same") { b in
+                    Picker("", selection: b) {
+                        Text("Same as review").tag("same")
+                        Text("Auto").tag("auto")
+                        ForEach(model.models.filter { $0.id != "auto" }) { Text($0.label).tag($0.id) }
+                        if !["same", "auto"].contains(b.wrappedValue) && !model.models.contains(where: { $0.id == b.wrappedValue }) { Text(b.wrappedValue).tag(b.wrappedValue) }
                     }
                 }
             }
