@@ -105,6 +105,18 @@ struct DiffView: View {
             let text = store.detail?.diff ?? ""
             files = await Task.detached(priority: .userInitiated) { parseDiff(text) }.value
             parsed = true
+            // Warm the highlight cache off the main thread so the first scroll does no tokenising.
+            let parsedFiles = files
+            Task.detached(priority: .utility) {
+                var budget = 8000
+                for f in parsedFiles {
+                    for l in f.lines where l.kind == .add || l.kind == .del || l.kind == .ctx {
+                        budget -= 1
+                        if budget < 0 { return }
+                        _ = Syntax.highlight(l.text, path: f.path)
+                    }
+                }
+            }
         }
     }
 }

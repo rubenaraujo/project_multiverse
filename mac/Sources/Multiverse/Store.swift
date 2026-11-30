@@ -376,7 +376,7 @@ final class Store {
         detail = nil; detailError = nil; diffFile = nil
         guard let pr = selected else { return }
         loadingDetail = true
-        defer { loadingDetail = false }
+        defer { if selectedId == pr.id { loadingDetail = false } }
         do {
             let d = try await api.detail(pr)
                 if selectedId == pr.id { detail = d }
@@ -391,6 +391,7 @@ final class Store {
     /// Seconds a real submit waits before posting, during which it can be undone. 0 turns it off. Approvals are sent at once.
     var undoSeconds: Int { UserDefaults.standard.object(forKey: "undoSeconds") as? Int ?? 5 }
     var pendingSend: PendingSend?
+    var sendingPrs: Set<String> = []
     var sendCancelled = false
 
     func ignore(repos: [String]) async {

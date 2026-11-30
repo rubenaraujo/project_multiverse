@@ -91,6 +91,12 @@ extension Store {
 
     func submit(event: String, body: String, resolve: [String], dry: Bool = false) async -> SubmitResult? {
         guard let pr = selected else { return nil }
+        if !dry {
+            // A second click while one send is waiting or posting must not start another.
+            guard !sendingPrs.contains(pr.id) else { return nil }
+            sendingPrs.insert(pr.id)
+        }
+        defer { if !dry { sendingPrs.remove(pr.id) } }
         if !dry, undoSeconds > 0, event != "APPROVE" {
             sendCancelled = false
             let deadline = Date().addingTimeInterval(Double(undoSeconds))

@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.15.4]
+
+- Fix: a slow PR load no longer clears the loading state of the PR you switched to, and a double click on Send cannot post twice.
+- Diff: syntax highlighting is prepared in the background after the diff opens, so the first scroll is smoother.
+
 ## [1.15.3]
 
 - Updates: a download without a checksum is now refused, and installing swaps the app through a sibling copy with rollback, so a failed copy no longer leaves you without the app.
