@@ -50,13 +50,13 @@ struct SubmitView: View {
                     }
                     Picker("Verdict", selection: $event) {
                         Text("Comment").tag("COMMENT"); Text("Approve").tag("APPROVE"); Text("Request changes").tag("REQUEST_CHANGES")
-                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(sending)
                     Text("Review message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-                    TextEditor(text: $message) .editorField().frame(minHeight: 90)
+                    TextEditor(text: $message).editorField().frame(minHeight: 90).disabled(sending).allowsHitTesting(!sending)
                         .overlay(alignment: .topLeading) {
                             if message.isEmpty { Text(event == "REQUEST_CHANGES" ? "Say what needs to change before this can merge…" : "Add a note for the author…").foregroundStyle(Theme.muted).padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false) }
                         }
-                    .disabled(sending).opacity(sending ? 0.5 : 1)
+                    .opacity(sending ? 0.5 : 1)
                     if !mine.isEmpty {
                         Text("Resolve your earlier threads that were addressed").font(.subheadline).foregroundStyle(Theme.muted)
                         ForEach(mine) { t in
@@ -64,6 +64,7 @@ struct SubmitView: View {
                                 Text("\(t.path):\(t.line.map(String.init) ?? "?") — \(t.comments.first?.body.prefix(80) ?? "")").lineLimit(1)
                             }
                         }
+                        .disabled(sending)
                     }
                     HStack {
                         Button { Task { await send(dry: true) } } label: {

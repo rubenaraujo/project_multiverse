@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.2.2]
+
+- Fix: the review message, verdict and thread checkboxes are locked while a review is being submitted.
+
 ## [1.2.1]
 
 - Fix: success messages (thread resolved, reply posted, review cancelled) no longer look like errors; they are green with a check icon, errors keep red with a warning icon.
