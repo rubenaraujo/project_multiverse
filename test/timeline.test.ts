@@ -32,3 +32,17 @@ test("folds consecutive commits by one author and keeps the order", () => {
   assert.equal(t.ci, "FAILURE");
   assert.equal(t.truncated, true);
 });
+
+test("shows what a force-push changed and keeps rebased commits after the review", () => {
+  const t = buildTimeline({
+    createdAt: "2026-01-01T10:00:00Z", author: { login: "ana" }, commits: { nodes: [] },
+    timelineItems: { pageInfo: { hasNextPage: false }, nodes: [
+      { __typename: "PullRequestReview", state: "CHANGES_REQUESTED", submittedAt: "2026-01-02T09:00:00Z", body: "x", author: { login: "me" }, comments: { totalCount: 0 }, commit: { abbreviatedOid: "aaa1111" } },
+      { __typename: "HeadRefForcePushedEvent", createdAt: "2026-01-03T09:00:00Z", actor: { login: "ana" }, beforeCommit: { abbreviatedOid: "aaa1111" }, afterCommit: { abbreviatedOid: "bbb2222", messageHeadline: "rebase" } },
+      commit("ana", "2025-12-30T09:00:00Z", "old dated rebased commit"),
+    ] },
+  });
+  assert.deepEqual(t.events.map((e) => e.kind), ["opened", "changes", "forcePush", "commits"]);
+  assert.equal(t.events[1].detail, "on aaa1111");
+  assert.equal(t.events[2].detail, "aaa1111 → bbb2222 · rebase");
+});

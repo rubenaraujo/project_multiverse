@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.14.0]
+
+- Timeline: a force-push now says what changed (old sha → new sha and the new headline) and reviews show the commit they were made on, so you can see why a PR came back to you.
+- Timeline: rebased or amended commits keep their old dates; they are now placed after the event that preceded them instead of before your review.
+
 ## [1.13.1]
 
 - Logo in the README.

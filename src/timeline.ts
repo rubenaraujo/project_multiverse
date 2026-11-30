@@ -25,14 +25,14 @@ const QUERY = `query($owner: String!, $name: String!, $number: Int!) {
       pageInfo { hasNextPage }
       nodes { __typename
         ... on PullRequestCommit { commit { messageHeadline committedDate author { user { login } name } } }
-        ... on PullRequestReview { state submittedAt body author { login } comments { totalCount } }
+        ... on PullRequestReview { state submittedAt body author { login } comments { totalCount } commit { abbreviatedOid } }
         ... on IssueComment { createdAt author { login } }
         ... on ReadyForReviewEvent { createdAt actor { login } }
         ... on ConvertToDraftEvent { createdAt actor { login } }
         ... on MergedEvent { createdAt actor { login } }
         ... on ClosedEvent { createdAt actor { login } }
         ... on ReopenedEvent { createdAt actor { login } }
-        ... on HeadRefForcePushedEvent { createdAt actor { login } }
+        ... on HeadRefForcePushedEvent { createdAt actor { login } beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid messageHeadline } }
         ... on ReviewRequestedEvent { createdAt actor { login } requestedReviewer { ... on User { login } ... on Team { name } } }
       }
     }
@@ -51,13 +51,18 @@ export function buildTimeline(pr: any): Timeline {
   const opened = Date.parse(pr.createdAt);
   const raw: TimelineEvent[] = [];
   let before = 0;
+  // Timeline items arrive in order, but a rebased or amended commit keeps its old date; never let one land before what came earlier.
+  let floor = 0;
   for (const n of pr.timelineItems?.nodes ?? []) {
     const actor = n.actor?.login ?? n.author?.login ?? "ghost";
+    const stamp = Date.parse(n.createdAt ?? n.submittedAt ?? "");
+    if (n.__typename !== "PullRequestCommit" && stamp > floor) floor = stamp;
     switch (n.__typename) {
       case "PullRequestCommit": {
         const c = n.commit;
-        if (Date.parse(c.committedDate) <= opened) { before++; break; }
-        raw.push({ kind: "commits", at: c.committedDate, actor: c.author?.user?.login ?? c.author?.name ?? "unknown", title: "1 commit", detail: excerpt(c.messageHeadline) });
+        if (!floor && Date.parse(c.committedDate) <= opened) { before++; break; }
+        const at = Date.parse(c.committedDate) < floor ? new Date(floor + 1).toISOString() : c.committedDate;
+        raw.push({ kind: "commits", at, actor: c.author?.user?.login ?? c.author?.name ?? "unknown", title: "1 commit", detail: excerpt(c.messageHeadline) });
         break;
       }
       case "PullRequestReview": {
@@ -67,7 +72,7 @@ export function buildTimeline(pr: any): Timeline {
         const comments = n.comments?.totalCount || undefined;
         // Replying to a thread makes GitHub create an empty review; it says nothing the thread does not.
         if (kind === "reviewed" && !n.body?.trim() && !comments) break;
-        raw.push({ kind, at: n.submittedAt, actor, title, comments });
+        raw.push({ kind, at: n.submittedAt, actor, title, comments, detail: n.commit?.abbreviatedOid ? `on ${n.commit.abbreviatedOid}` : undefined });
         break;
       }
       case "IssueComment": raw.push({ kind: "comment", at: n.createdAt, actor, title: "commented" }); break;
@@ -76,7 +81,12 @@ export function buildTimeline(pr: any): Timeline {
       case "MergedEvent": raw.push({ kind: "merged", at: n.createdAt, actor, title: "merged" }); break;
       case "ClosedEvent": raw.push({ kind: "closed", at: n.createdAt, actor, title: "closed" }); break;
       case "ReopenedEvent": raw.push({ kind: "reopened", at: n.createdAt, actor, title: "reopened" }); break;
-      case "HeadRefForcePushedEvent": raw.push({ kind: "forcePush", at: n.createdAt, actor, title: "force-pushed" }); break;
+      case "HeadRefForcePushedEvent": {
+        const from = n.beforeCommit?.abbreviatedOid, to = n.afterCommit?.abbreviatedOid;
+        const detail = [from && to ? `${from} → ${to}` : to, excerpt(n.afterCommit?.messageHeadline)].filter(Boolean).join(" · ") || undefined;
+        raw.push({ kind: "forcePush", at: n.createdAt, actor, title: "force-pushed the branch (rewrote history)", detail });
+        break;
+      }
       case "ReviewRequestedEvent": {
         const who = n.requestedReviewer?.login ?? n.requestedReviewer?.name;
         if (who) raw.push({ kind: "requested", at: n.createdAt, actor, title: `requested a review from ${who}` });
@@ -105,6 +115,7 @@ export function buildTimeline(pr: any): Timeline {
       if (e.kind !== "reviewed") { last.kind = e.kind; last.title = e.title; }
       last.comments = (last.comments ?? 0) + (e.comments ?? 0) || undefined;
       last.at = e.at;
+      last.detail = e.detail ?? last.detail;
       continue;
     }
     events.push(e);
