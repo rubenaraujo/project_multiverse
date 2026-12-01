@@ -77,10 +77,6 @@ Nothing touches GitHub or your data: backend tests run against a temporary data 
 
 `src/` core (gh, prs, diff, rules, prompt, drafts, ai, submit, service, server), `mac/` SwiftUI app, `test/` unit tests, `PLAN.md` design.
 
-## Not done yet
-
-Notarization (needs an Apple Developer ID) and universal (Intel) builds. Sorting by diff size (size isn't in the list data). Real posting is untested (only dry run was exercised) and should first be tried on a throwaway PR.
-
 ## Native macOS app (SwiftUI, dark)
 
 `mac/` is a SwiftUI app (no Xcode needed, only Command Line Tools). It starts the Node backend itself and stops it on quit.

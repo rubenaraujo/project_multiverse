@@ -230,23 +230,27 @@ struct PRRow: View {
         else if pr.reviewedBefore { Badge(text: "Re-review", color: Theme.info, icon: "arrow.triangle.2.circlepath") }
     }
 
-    /// Green when it can go, red when something blocks it, amber when the author is waiting on me.
-    private var statusColor: Color {
-        if pr.myReview == "APPROVED" || pr.readyToApprove { return Theme.accent }
-        if pr.ci?.uppercased() == "FAILURE" || pr.mergeState == "DIRTY" || pr.decision == "CHANGES_REQUESTED" { return Theme.danger }
-        if pr.authorRepliedAt != nil || pr.reviewRequested == true { return Theme.warning }
-        return Theme.muted
+    /// Green when it can go, red when something blocks it, amber when the author is waiting on me; nil when nothing needs attention.
+    private var status: (color: Color, reason: String)? {
+        if pr.myReview == "APPROVED" { return (Theme.accent, "You approved this PR") }
+        if pr.readyToApprove { return (Theme.accent, "Ready for you to approve") }
+        if pr.ci?.uppercased() == "FAILURE" { return (Theme.danger, "CI is failing") }
+        if pr.mergeState == "DIRTY" { return (Theme.danger, "Merge conflicts with the base branch") }
+        if pr.decision == "CHANGES_REQUESTED" { return (Theme.danger, "Changes requested") }
+        if pr.authorRepliedAt != nil { return (Theme.warning, "The author replied after your review") }
+        if pr.reviewRequested == true { return (Theme.warning, "Your review was requested") }
+        return nil
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            if !compact { Avatar(name: pr.author, host: pr.host, dot: statusColor) }
+            if !compact { Avatar(name: pr.author, host: pr.host, dot: status?.color, dotHelp: status?.reason) }
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 Text(pr.title).font(.callout.weight(.medium)).lineLimit(compact ? 1 : 2).foregroundStyle(selected ? Color.white : Theme.text)
                 HStack(spacing: 6) {
                     Text("#\(String(pr.number)) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : "")).font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
                     if compact {
-                        Circle().fill(statusColor).frame(width: 7, height: 7)
+                        if let status { Circle().fill(status.color).frame(width: 7, height: 7).help(status.reason) }
                         ReviewBadge(pr: pr)
                         highlight
                     }
@@ -272,6 +276,7 @@ struct Avatar: View {
     let name: String
     var host: String? = nil
     var dot: Color? = nil
+    var dotHelp: String? = nil
     @State private var image: NSImage?
 
     private var color: Color {
@@ -290,7 +295,7 @@ struct Avatar: View {
         }
         .frame(width: 26, height: 26).clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
-            if let dot { Circle().fill(dot).frame(width: 9, height: 9).overlay(Circle().stroke(Theme.surface, lineWidth: 2)).offset(x: 2, y: 2) }
+            if let dot { Circle().fill(dot).frame(width: 9, height: 9).overlay(Circle().stroke(Theme.surface, lineWidth: 2)).offset(x: 2, y: 2).help(dotHelp ?? "") }
         }
         .task(id: name + (host ?? "")) { image = await store.avatar(login: name, host: host) }
         .accessibilityHidden(true)

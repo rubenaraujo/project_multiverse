@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.19.1]
+
+- Sidebar: the status dot on avatars now only shows when a PR needs attention (green, red or amber) and a tooltip explains why.
+
 ## [1.19.0]
 
 - Updates: once a new version is downloaded, a banner says it is ready with "Restart now" and "Later", a system notification appears once per version, and the sidebar button now reads "Restart to install X".
