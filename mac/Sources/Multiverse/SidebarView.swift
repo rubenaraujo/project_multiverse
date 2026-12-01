@@ -138,8 +138,8 @@ struct SidebarView: View {
             }
             Spacer()
             if let v = store.updater.readyVersion {
-                Button("Update to \(v)") { store.updater.installAndRestart() }
-                    .buttonStyle(.link).help("Restart Multiverse and install version \(v)")
+                Button("Restart to install \(v)") { store.updater.installAndRestart() }
+                    .buttonStyle(.link).foregroundStyle(Theme.accent).fontWeight(.semibold).help("Restart Multiverse and install version \(v)")
             } else if !store.refreshing {
                 Text("v\(Updater.version)").help("Installed version. Press ? for shortcuts.")
             }

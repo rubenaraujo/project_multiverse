@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.19.0]
+
+- Updates: once a new version is downloaded, a banner says it is ready with "Restart now" and "Later", a system notification appears once per version, and the sidebar button now reads "Restart to install X".
+
 ## [1.18.0]
 
 - Speed: PRs you already opened show instantly when you come back to them, and the Timeline too. Everything is still refetched from GitHub in the background and replaced, so the cache never decides what is current.

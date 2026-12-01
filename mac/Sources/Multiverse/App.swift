@@ -104,6 +104,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct RootView: View {
     @Environment(Store.self) private var store
     @AppStorage("onboarded") private var onboarded = false
+    @State private var dismissedUpdate: String?
 
     var body: some View {
         @Bindable var store = store
@@ -122,6 +123,24 @@ struct RootView: View {
             }
         }
         .task { store.updater.start() }
+        .overlay(alignment: .topTrailing) {
+            if let v = store.updater.readyVersion, dismissedUpdate != v, store.startup == nil {
+                HStack(spacing: 12) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Multiverse \(v) is ready").font(.callout.weight(.semibold))
+                        Text("Restart to install the update.").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Button("Later") { dismissedUpdate = v }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                    Button("Restart now") { store.updater.installAndRestart() }.buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .floatingPanel(tint: Theme.accent)
+                .padding(.top, 52).padding(.trailing, 16)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.quick, value: store.updater.readyVersion)
         .overlay(alignment: .bottom) {
             if let t = store.toast {
                 Label(t, systemImage: store.toastIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")

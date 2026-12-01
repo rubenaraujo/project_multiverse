@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UserNotifications
 
 /// Checks the GitHub releases of this app (through the `gh` CLI, since the repo is private), downloads a newer DMG,
 /// and swaps the installed app once the user chooses to restart.
@@ -50,6 +51,16 @@ final class Updater {
                 try? await Task.sleep(for: .seconds(6 * 3600))
             }
         }
+    }
+
+    /// Tells the user once per version, even when the app is in the background.
+    private func notifyReady(_ v: String) {
+        guard Bundle.main.bundleIdentifier != nil, UserDefaults.standard.string(forKey: "updateNotified") != v else { return }
+        UserDefaults.standard.set(v, forKey: "updateNotified")
+        let c = UNMutableNotificationContent()
+        c.title = "Multiverse \(v) is ready"
+        c.body = "Restart the app to install the update."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update-\(v)", content: c, trigger: nil))
     }
 
     private func stopTimer() { timer?.cancel(); timer = nil }
@@ -136,6 +147,7 @@ final class Updater {
         _ = try? await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
         staged = stage
         state = .ready(v)
+        notifyReady(v)
     }
 
     // MARK: Helpers
