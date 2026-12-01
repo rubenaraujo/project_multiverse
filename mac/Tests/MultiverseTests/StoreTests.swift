@@ -121,3 +121,102 @@ private func pr(_ repo: String, _ n: Int, title: String = "T", author: String = 
         s.handled = [:]; s.snoozed = [:]
     }
 }
+
+/// Answers the backend's detail and timeline routes from memory and counts the requests.
+final class StubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var title = "v1"
+    nonisolated(unsafe) static var fail = false
+    nonisolated(unsafe) static var requests: [String] = []
+    private static let lock = NSLock()
+
+    static func reset() { lock.lock(); title = "v1"; fail = false; requests = []; lock.unlock() }
+    static func count(_ part: String) -> Int { lock.lock(); defer { lock.unlock() }; return requests.filter { $0.contains(part) }.count }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let path = request.url?.path ?? ""
+        Self.lock.lock(); Self.requests.append(path); let (title, fail) = (Self.title, Self.fail); Self.lock.unlock()
+        let body: String
+        if fail { body = "" }
+        else if path.hasSuffix("/timeline") { body = #"{"events":[],"commits":3,"ci":null,"truncated":false}"# }
+        else {
+            body = """
+            {"info":{"title":"\(title)","body":"","url":"u","author":{"login":"bob"},"headRefOid":"abc","baseRefName":"main","headRefName":"f",
+                     "changedFiles":0,"additions":0,"deletions":0,"comments":[],"reviews":[]},
+             "diff":"","checks":[],"threads":[],"draft":null,"me":"me","stale":false}
+            """
+        }
+        let resp = HTTPURLResponse(url: request.url!, statusCode: fail ? 500 : 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@MainActor @Suite(.serialized) struct StoreCacheTests {
+    private func cached() async -> Store {
+        StubProtocol.reset()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [StubProtocol.self]
+        let s = Store()
+        s.api = API(session: URLSession(configuration: cfg))
+        s.clearFilters(); s.showAll = false
+        s.prs = [pr("a/a", 1), pr("a/b", 2)]
+        return s
+    }
+
+    private func open(_ s: Store, _ id: String) async {
+        s.selection = [id]
+        await s.loadSelected()
+        try? await Task.sleep(for: .milliseconds(150))
+    }
+
+    @Test func returningToAPrShowsTheCachedDetailAndSkipsAFreshRefetch() async {
+        let s = await cached()
+        await open(s, "a/a#1")
+        #expect(s.detail?.info.title == "v1")
+        await open(s, "a/b#2")
+        StubProtocol.title = "v2"
+        let before = StubProtocol.count("/a/a/1")
+        await open(s, "a/a#1")
+        #expect(s.detail?.info.title == "v1")
+        #expect(StubProtocol.count("/a/a/1") == before)
+    }
+
+    @Test func aStaleCacheIsReplacedByTheNetwork() async {
+        Store.freshSeconds = 0
+        defer { Store.freshSeconds = 10 }
+        let s = await cached()
+        await open(s, "a/a#1")
+        await open(s, "a/b#2")
+        StubProtocol.title = "v2"
+        s.selection = ["a/a#1"]
+        #expect(s.detail == nil || s.detail?.info.title == "v1")
+        await s.loadSelected()
+        #expect(s.detail?.info.title == "v2")
+        #expect(!s.detailIsStale)
+    }
+
+    @Test func aFailedRefetchKeepsTheCachedDetailWithoutAnError() async {
+        Store.freshSeconds = 0
+        defer { Store.freshSeconds = 10 }
+        let s = await cached()
+        await open(s, "a/a#1")
+        await open(s, "a/b#2")
+        StubProtocol.fail = true
+        await open(s, "a/a#1")
+        #expect(s.detail?.info.title == "v1")
+        #expect(s.detailError == nil)
+    }
+
+    @Test func theTimelineIsFetchedOncePerPrThenServedFromCache() async {
+        let s = await cached()
+        await open(s, "a/a#1")
+        #expect(s.timelineCache["a/a#1"]?.commits == 3)
+        await open(s, "a/b#2")
+        await open(s, "a/a#1")
+        #expect(StubProtocol.count("/a/a/1/timeline") == 1)
+    }
+}

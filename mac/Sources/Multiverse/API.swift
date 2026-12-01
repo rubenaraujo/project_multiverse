@@ -7,7 +7,8 @@ struct APIError: LocalizedError {
 
 final class API: Sendable {
     let base: URL
-    init(port: Int = 4317) { base = URL(string: "http://127.0.0.1:\(port)")! }
+    let session: URLSession
+    init(port: Int = 4317, session: URLSession = .shared) { base = URL(string: "http://127.0.0.1:\(port)")!; self.session = session }
 
     private func request<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 900) async throws -> T {
         var req = URLRequest(url: URL(string: path, relativeTo: base)!.absoluteURL, timeoutInterval: timeout)
@@ -16,7 +17,7 @@ final class API: Sendable {
             req.setValue("application/json", forHTTPHeaderField: "content-type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String

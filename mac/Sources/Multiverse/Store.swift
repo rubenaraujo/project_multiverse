@@ -55,7 +55,7 @@ struct PendingSend: Equatable {
 
 @MainActor @Observable
 final class Store {
-    let api = API()
+    @ObservationIgnored var api = API()
     let backend = Backend()
     let updater = Updater()
 
@@ -407,7 +407,7 @@ final class Store {
     private var inflight: Set<String> = []
     private static let cacheLimit = 12
     /// A refetch this recent is skipped, for example when switching back and forth.
-    private static let freshSeconds: TimeInterval = 10
+    static var freshSeconds: TimeInterval = 10
 
     private func remember(_ id: String, _ d: PrDetail) {
         detailCache[id] = d
