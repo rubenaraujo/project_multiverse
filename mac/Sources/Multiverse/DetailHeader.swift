@@ -162,7 +162,7 @@ struct Header: View {
                         }
                         primaryAction(pr)
                     }
-                } }.layoutPriority(1)
+                } }.layoutPriority(1).disabled(store.detailIsStale)
             }
             if let d = store.detail { chips(d) }
             ReviewProgress(pr: pr)

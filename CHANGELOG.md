@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.18.0]
+
+- Speed: PRs you already opened show instantly when you come back to them, and the Timeline too. Everything is still refetched from GitHub in the background and replaced, so the cache never decides what is current.
+- While a PR refreshes, Submit and the header actions are disabled so nothing is sent from stale data.
+- Hovering a PR in the sidebar prefetches it.
+- The PR list is saved on disk and shown at once when the app starts, until the real list arrives.
+- Diff: the code search filter runs off the main thread, and parsed diffs are cached.
+- Fix: split view memo could keep a stale layout after a refresh.
+
 ## [1.17.1]
 
 - Timeline: "on an older version" now only shows when newer commits already existed at the moment the review was submitted.

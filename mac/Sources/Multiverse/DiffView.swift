@@ -5,7 +5,10 @@ struct DiffView: View {
     @State private var files: [DiffFile] = []
     @State private var parsed = false
     @State private var filter = ""
+    /// Files whose changed or context lines contain the filter; searched off the main thread so typing stays smooth.
+    @State private var codeMatches: Set<String> = []
     @State private var collapsed: Set<String> = []
+    private static var parsedCache: [String: [DiffFile]] = [:]
     @AppStorage("showFileList") private var showFileList = true
 
     private var current: DiffFile? { files.first { $0.path == store.diffFile } ?? files.first }
@@ -15,7 +18,7 @@ struct DiffView: View {
         var list = files
         if hideViewed { list = list.filter { !store.isViewed($0.path) || $0.path == store.diffFile } }
         guard !filter.isEmpty else { return list }
-        return list.filter { f in f.path.localizedCaseInsensitiveContains(filter) || (filter.count >= 2 && f.lines.contains { $0.kind != .hunk && $0.kind != .meta && $0.text.localizedCaseInsensitiveContains(filter) }) }
+        return list.filter { $0.path.localizedCaseInsensitiveContains(filter) || codeMatches.contains($0.path) }
     }
     private var viewedCount: Int { files.filter { store.isViewed($0.path) }.count }
 
@@ -100,10 +103,24 @@ struct DiffView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .task(id: "\(filter)|\(files.count)|\(parsed)") {
+            guard filter.count >= 2, parsed else { codeMatches = []; return }
+            try? await Task.sleep(for: .milliseconds(150))
+            if Task.isCancelled { return }
+            let q = filter, all = files
+            codeMatches = await Task.detached(priority: .userInitiated) {
+                Set(all.filter { f in f.lines.contains { $0.kind != .hunk && $0.kind != .meta && $0.text.localizedCaseInsensitiveContains(q) } }.map(\.path))
+            }.value
+        }
         .task(id: store.detail?.info.headRefOid) {
-            parsed = false
+            let head = store.detail?.info.headRefOid ?? ""
             let text = store.detail?.diff ?? ""
+            let key = "\(head)|\(text.utf8.count)"
+            if let hit = Self.parsedCache[key] { files = hit; parsed = true; return }
+            parsed = false
             files = await Task.detached(priority: .userInitiated) { parseDiff(text) }.value
+            Self.parsedCache[key] = files
+            if Self.parsedCache.count > 6 { Self.parsedCache.removeValue(forKey: Self.parsedCache.keys.first!) }
             parsed = true
             // Warm the highlight cache off the main thread so the first scroll does no tokenising.
             let parsedFiles = files
@@ -194,7 +211,7 @@ private struct FileDiff: View {
     private var lines: [DiffLine] { expanded ?? file.lines }
     @State private var splitMemo = SplitMemo()
     /// Paired rows, computed once per set of lines instead of on every body pass and drag tick.
-    private var paired: (rows: [SplitRow], rowOf: [Int: Int]) { splitMemo.get(lines, key: "\(file.path)|\(lines.count)") }
+    private var paired: (rows: [SplitRow], rowOf: [Int: Int]) { splitMemo.get(lines, key: "\(file.revision)|\(file.path)|\(lines.count)") }
     private var isMarkdown: Bool { ["md", "markdown"].contains((file.path as NSString).pathExtension.lowercased()) && !file.binary }
     private var canExpand: Bool { file.status != .deleted && !file.binary && file.lines.contains { $0.kind == .hunk } }
     private var matches: [Int] { DiffLogic.matches(lines, find: find) }

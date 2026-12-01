@@ -25,14 +25,14 @@ struct PrTimelineView: View {
 
     private func load() async {
         guard let pr = store.selected else { return }
-        timeline = nil; error = nil
+        error = nil
+        timeline = store.timelineCache[pr.id]
+        sinceMine = false
         do {
             let t = try await store.api.timeline(pr)
-            if store.selectedId == pr.id {
-                timeline = t
-                sinceMine = false
-            }
-        } catch { if store.selectedId == pr.id { self.error = error.localizedDescription } }
+            store.timelineCache[pr.id] = t
+            if store.selectedId == pr.id { timeline = t }
+        } catch { if store.selectedId == pr.id && timeline == nil { self.error = error.localizedDescription } }
     }
 
     private func isMine(_ e: TimelineEvent) -> Bool { e.actor == store.detail?.me }

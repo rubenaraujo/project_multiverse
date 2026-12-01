@@ -3,6 +3,7 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(Store.self) private var store
     @State private var collapsed: Set<String> = []
+    @State private var hoverTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
     @AppStorage("compactRows") private var compact = false
 
@@ -58,6 +59,11 @@ struct SidebarView: View {
                                                 set: { if $0 { collapsed.remove(group.id) } else { collapsed.insert(group.id) } })) {
                         ForEach(group.prs) { pr in
                             PRRow(pr: pr, compact: compact).tag(pr.id)
+                                .onHover { inside in
+                                    hoverTask?.cancel()
+                                    guard inside else { return }
+                                    hoverTask = Task { try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { store.prefetch(pr) } }
+                                }
                                 .listRowBackground(store.selection.contains(pr.id)
                                     ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
                         }

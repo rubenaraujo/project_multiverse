@@ -26,7 +26,7 @@ struct PRDetailView: View {
                     }
                 }
             }
-            if store.detail != nil && !store.loadingDetail { SubmitBar() }
+            if store.detail != nil && !store.detailIsStale { SubmitBar() }
         }
         .background(Theme.background)
         .sheet(isPresented: $store.submitting) { SubmitView().frame(minWidth: 720, idealWidth: 760, minHeight: 600, idealHeight: 720) }

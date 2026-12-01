@@ -155,7 +155,9 @@ final class Store {
 
     var prsError: String?
     var refreshing = false
-    var loadedPrs = false
+    var loadedPrs = false { didSet { if loadedPrs && !oldValue { saveSnapshot() } } }
+    /// False until the backend answered, so a list restored from disk does not fire requests at nothing.
+    private var backendUp = false
     var selection: Set<String> = [] {
         didSet {
             let before = oldValue.count == 1 ? oldValue.first : nil
@@ -206,6 +208,7 @@ final class Store {
     // MARK: Startup
 
     func boot() async {
+        restoreSnapshot()
         if !(await api.ping()) {
             do { try backend.start() } catch { fatal = error.localizedDescription; return }
             var ok = false
@@ -216,9 +219,10 @@ final class Store {
             if !ok { fatal = "Backend did not start.\n\(backend.log)"; return }
         }
         startup = nil
+        backendUp = true
         await reloadAfterSettings()
         await refreshDrafts()
-        if let r = try? await api.prs() { setPrs(r.prs, others: r.others); prsError = r.error; loadedPrs = r.loaded ?? true }
+        if let r = try? await api.prs(), r.loaded ?? true { setPrs(r.prs, others: r.others); prsError = r.error; loadedPrs = true }
         Task { await listenForever() }
         Task { await loadAuth() }
         requestNotificationPermission()
@@ -256,7 +260,7 @@ final class Store {
         config = try? await api.config()
         if let previousHost, previousHost != config?.host { auth = nil; avatar = nil; await loadAuth() }
         if let s = try? await api.settings() { parallel = s.parallelReviews }
-        do { let r = try await api.prs(); setPrs(r.prs, others: r.others); if r.loaded ?? true { loadedPrs = true } }
+        do { let r = try await api.prs(); if r.loaded ?? true { setPrs(r.prs, others: r.others); loadedPrs = true } }
         catch { show("Could not load pull requests: \(error.localizedDescription)") }
     }
 
@@ -312,6 +316,27 @@ final class Store {
 
     var lastUpdated: Date?
 
+    private struct Snapshot: Codable { let prs: [PendingPr]; let others: [PendingPr]; let savedAt: Date }
+    private nonisolated static let snapshotURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("multiverse-prs.json")
+
+    private func saveSnapshot() {
+        guard backendUp, !(prs.isEmpty && others.isEmpty) else { return }
+        let snap = Snapshot(prs: prs, others: others, savedAt: Date())
+        Task.detached(priority: .utility) { try? JSONEncoder().encode(snap).write(to: Self.snapshotURL, options: .atomic) }
+    }
+
+    /// Shows the list from the last session at once; the real one replaces it as soon as the backend answers.
+    private func restoreSnapshot() {
+        guard prs.isEmpty, others.isEmpty, let data = try? Data(contentsOf: Self.snapshotURL),
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: data), !(snap.prs.isEmpty && snap.others.isEmpty) else { return }
+        prs = snap.prs.filter { !isHidden($0) }
+        others = snap.others
+        lastUpdated = snap.savedAt
+        startup = nil
+        loadedPrs = true
+        updateBadge()
+    }
+
     func setPrs(_ new: [PendingPr], others more: [PendingPr]?) {
         lastUpdated = Date()
         let done = { (p: PendingPr) in self.isHidden(p) }
@@ -322,12 +347,13 @@ final class Store {
         announceNew(new)
         updateBadge()
         let ids = Set(allPrs.map(\.id))
-        if !selectionRestored, !ids.isEmpty {
+        if backendUp, !selectionRestored, !ids.isEmpty {
             selectionRestored = true
             if selection.isEmpty, let id = Self.ud.string(forKey: "ui.selected"), showAll ? ids.contains(id) : prs.contains(where: { $0.id == id }) { selection = [id] }
         }
         let visible = showAll ? ids : Set(prs.map(\.id))
         if !selection.isSubset(of: visible) { selection = selection.intersection(visible) }
+        if loadedPrs { saveSnapshot() }
     }
 
     private func listenForever() async {
@@ -372,20 +398,70 @@ final class Store {
 
     // MARK: Selected PR
 
+    /// Last known detail and timeline per PR. Only used to show something at once; the network is always asked again.
+    private var detailCache: [String: PrDetail] = [:]
+    private var detailOrder: [String] = []
+    var timelineCache: [String: PrTimeline] = [:]
+    private var detailId: String?
+    private var detailFetchedAt: [String: Date] = [:]
+    private var inflight: Set<String> = []
+    private static let cacheLimit = 12
+    /// A refetch this recent is skipped, for example when switching back and forth.
+    private static let freshSeconds: TimeInterval = 10
+
+    private func remember(_ id: String, _ d: PrDetail) {
+        detailCache[id] = d
+        detailOrder.removeAll { $0 == id }; detailOrder.append(id)
+        while detailOrder.count > Self.cacheLimit { detailCache[detailOrder.removeFirst()] = nil }
+    }
+
+    /// True while the screen shows a remembered detail that is being refreshed; actions that post must wait for fresh data.
+    var detailIsStale: Bool { loadingDetail && detail != nil }
+
     func loadSelected() async {
-        detail = nil; detailError = nil; diffFile = nil
+        // Keep what the user just saw (including local edits) for the PR being left.
+        if let d = detail, let id = detailId { remember(id, d) }
+        detail = nil; detailError = nil; diffFile = nil; detailId = nil
         guard let pr = selected else { return }
+        if let cached = detailCache[pr.id] {
+            detail = cached; detailId = pr.id
+            if !stale(pr.id) { prefetchTimeline(pr); return }
+        }
         loadingDetail = true
         defer { if selectedId == pr.id { loadingDetail = false } }
         do {
             let d = try await api.detail(pr)
-                if selectedId == pr.id { detail = d }
-        } catch { if selectedId == pr.id { detailError = error.localizedDescription } }
+            if selectedId == pr.id { detail = d; detailId = pr.id; remember(pr.id, d); detailFetchedAt[pr.id] = Date() }
+        } catch {
+            if selectedId == pr.id && detail == nil { detailError = error.localizedDescription }
+        }
+        if selectedId == pr.id { prefetchTimeline(pr) }
     }
 
     func reload(_ pr: PendingPr) async {
         guard let d = try? await api.detail(pr), selectedId == pr.id else { return }
-        detail = d
+        detail = d; detailId = pr.id; remember(pr.id, d); detailFetchedAt[pr.id] = Date()
+    }
+
+    /// Warms the cache for a PR the pointer rests on, so opening it is instant.
+    func prefetch(_ pr: PendingPr) {
+        guard pr.id != selectedId, detailCache[pr.id] == nil || stale(pr.id), !inflight.contains(pr.id) else { return }
+        inflight.insert(pr.id)
+        Task {
+            defer { inflight.remove(pr.id) }
+            if let d = try? await api.detail(pr) { remember(pr.id, d); detailFetchedAt[pr.id] = Date() }
+        }
+    }
+
+    private func stale(_ id: String) -> Bool { Date().timeIntervalSince(detailFetchedAt[id] ?? .distantPast) > Self.freshSeconds }
+
+    func prefetchTimeline(_ pr: PendingPr) {
+        guard timelineCache[pr.id] == nil, !inflight.contains("t" + pr.id) else { return }
+        inflight.insert("t" + pr.id)
+        Task {
+            defer { inflight.remove("t" + pr.id) }
+            if let t = try? await api.timeline(pr) { timelineCache[pr.id] = t }
+        }
     }
 
     /// Seconds a real submit waits before posting, during which it can be undone. 0 turns it off. Approvals are sent at once.

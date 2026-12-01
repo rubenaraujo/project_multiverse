@@ -13,6 +13,8 @@ struct DiffLine: Identifiable, Sendable {
 
 struct DiffFile: Identifiable, Sendable {
     enum Status: Sendable { case modified, added, deleted, renamed }
+    /// Identifies one parse, so anything memoised on the lines never outlives them.
+    let revision = UUID()
     var path: String
     var oldPath: String?
     var status: Status = .modified
