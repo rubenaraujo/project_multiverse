@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { config } from "./config.js";
 import { gh, withHost } from "./gh.js";
-import { getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
+import { getCommitDiff, getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
 import { addComment, askQuestion, decideStep, clearStepDecisions, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
 import { replyToThread, setThreadResolved } from "./threads.js";
 import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveDraft, withDraftLock, type NewComment } from "./drafts.js";
@@ -249,6 +249,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (!question) return json(res, 400, { error: "question required" });
     const draft = await askQuestion(pr, String(question), commentId, progress);
     return json(res, 200, { draft });
+  }
+
+  if (sub === "commit" && method === "POST") {
+    const sha = String((await readBody(req)).sha ?? "");
+    if (!/^[0-9a-f]{7,40}$/i.test(sha)) return json(res, 400, { error: "a commit sha is required" });
+    return json(res, 200, { diff: await getCommitDiff(pr, sha) });
   }
 
   if (sub === "file" && method === "POST") {

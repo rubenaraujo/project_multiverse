@@ -10,6 +10,7 @@ struct PrTimelineView: View {
     @State private var showReviews = true
     @State private var showComments = true
     @State private var hideBots = false
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         Group {
@@ -174,6 +175,7 @@ struct PrTimelineView: View {
                     .frame(width: 24, height: 24).background(st.color.opacity(0.16), in: Circle())
                 Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: last ? 0 : .infinity).padding(.vertical, last ? 0 : 3)
             }
+            VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 Avatar(name: e.actor, host: store.selected?.host).frame(width: 18, height: 18)
                 (Text(mine ? "You" : e.actor).fontWeight(.semibold).foregroundStyle(mine ? Theme.info : Theme.text) + Text(" \(e.title)")).font(.callout).lineLimit(1).fixedSize()
@@ -181,13 +183,45 @@ struct PrTimelineView: View {
                     Label("on an older version (\(d.replacingOccurrences(of: "on ", with: "")))", systemImage: "clock.arrow.circlepath")
                         .font(.callout).foregroundStyle(Theme.warning).lineLimit(1)
                         .help("The author pushed \(n) \(n == 1 ? "commit" : "commits") after this was reviewed. It may not apply to the current code.")
-                } else if let d = e.detail { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail) }
+                } else if let d = e.detail, e.commitList?.count != 1 { Text(d).font(.callout).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.tail) }
+                if let list = e.commitList, !list.isEmpty {
+                    if list.count == 1 { commitButton(list[0]) }
+                    else {
+                        Button { if !expanded.insert(e.id).inserted { expanded.remove(e.id) } } label: {
+                            Label(expanded.contains(e.id) ? "Hide commits" : "Show commits", systemImage: expanded.contains(e.id) ? "chevron.up" : "chevron.down")
+                                .font(.callout).foregroundStyle(Theme.info)
+                        }.buttonStyle(.plain)
+                    }
+                }
                 if let c = e.comments, c > 0 { Text("· \(c) inline \(c == 1 ? "comment" : "comments")").font(.callout).foregroundStyle(Theme.muted).lineLimit(1).fixedSize() }
                 Spacer(minLength: 8)
                 Text(e.date.formatted(.dateTime.hour().minute())).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             .frame(minHeight: 24)
+            if let list = e.commitList, list.count > 1, expanded.contains(e.id) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(list) { c in commitButton(c, in: list) }
+                    Button { store.viewingCommit = CommitSelection(commits: list, initial: Set(list.map(\.oid))) } label: {
+                        Label("View all \(list.count) together", systemImage: "square.stack.3d.up")
+                            .font(.callout).foregroundStyle(Theme.info).padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain).help("Show what these commits changed, all in one diff")
+                }
+            }
+            }
             .padding(.bottom, last ? 0 : Space.m)
         }
+    }
+
+    /// One commit: opens its own diff.
+    private func commitButton(_ c: CommitRef, in group: [CommitRef]? = nil) -> some View {
+        Button { store.viewingCommit = CommitSelection(commits: group ?? [c], initial: [c.oid]) } label: {
+            HStack(spacing: 8) {
+                Text(c.short).font(Theme.mono).foregroundStyle(Theme.info)
+                Text(c.headline).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail)
+            }
+            .font(.callout).padding(.vertical, 3).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Show only what this commit changed")
     }
 }

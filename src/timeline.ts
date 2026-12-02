@@ -15,6 +15,8 @@ export interface TimelineEvent {
   comments?: number;
   /** For a review: commits pushed after the one it was written on. Absent when it is on the latest commit or the commit is unknown. */
   newerCommits?: number;
+  /** For commit events: each commit, so one can be opened on its own. */
+  commitList?: { oid: string; short: string; headline: string }[];
   /** Written by a bot account (GitHub Apps, Actions, scanners). */
   bot?: boolean;
 }
@@ -28,7 +30,7 @@ const QUERY = `query($owner: String!, $name: String!, $number: Int!) {
     timelineItems(first: 250, itemTypes: [PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, ISSUE_COMMENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, REVIEW_REQUESTED_EVENT]) {
       pageInfo { hasNextPage }
       nodes { __typename
-        ... on PullRequestCommit { commit { abbreviatedOid messageHeadline committedDate author { user { login } name } } }
+        ... on PullRequestCommit { commit { oid abbreviatedOid messageHeadline committedDate author { user { login } name } } }
         ... on PullRequestReview { state submittedAt body author { login __typename } comments { totalCount } commit { abbreviatedOid } }
         ... on IssueComment { createdAt author { login __typename } }
         ... on ReadyForReviewEvent { createdAt actor { login __typename } }
@@ -72,7 +74,8 @@ export function buildTimeline(pr: any): Timeline {
         if (c.abbreviatedOid) { oids.push(c.abbreviatedOid); oidAt.push(Date.parse(c.committedDate)); }
         if (!floor && Date.parse(c.committedDate) <= opened) { before++; break; }
         const at = Date.parse(c.committedDate) < floor ? new Date(floor + 1).toISOString() : c.committedDate;
-        raw.push({ kind: "commits", at, actor: c.author?.user?.login ?? c.author?.name ?? "unknown", title: "1 commit", detail: excerpt(c.messageHeadline) });
+        raw.push({ kind: "commits", at, actor: c.author?.user?.login ?? c.author?.name ?? "unknown", title: "1 commit", detail: excerpt(c.messageHeadline),
+          commitList: c.oid ? [{ oid: c.oid, short: c.abbreviatedOid ?? String(c.oid).slice(0, 7), headline: excerpt(c.messageHeadline, 200) ?? "" }] : undefined });
         break;
       }
       case "PullRequestReview": {
@@ -127,6 +130,7 @@ export function buildTimeline(pr: any): Timeline {
       if (last.kind === "commits" && last.actor === e.actor) {
         last.title = `${Number(/^\d+/.exec(last.title)![0]) + 1} commits`;
         last.detail = e.detail;
+        if (e.commitList) last.commitList = [...(last.commitList ?? []), ...e.commitList];
         continue;
       }
     } else if (REVIEW_KINDS.includes(e.kind) && REVIEW_KINDS.includes(last.kind) && last.actor === e.actor) {

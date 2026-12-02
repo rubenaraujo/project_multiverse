@@ -56,9 +56,10 @@ struct DiffLayout {
 
 /// Lets SwiftUI ask the AppKit diff to scroll without re-running the view that owns it.
 final class DiffScroller {
-    var handler: ((Int, Bool, Bool) -> Void)?
+    var handler: ((Int, Bool, Bool) -> Bool)?
     /// `id` is a line id (unified) or a row id (side by side).
-    func scrollTo(_ id: Int, center: Bool = true, animated: Bool = false) { handler?(id, center, animated) }
+    @discardableResult
+    func scrollTo(_ id: Int, center: Bool = true, animated: Bool = false) -> Bool { handler?(id, center, animated) ?? false }
 }
 
 struct DiffTarget: Identifiable {
@@ -81,6 +82,8 @@ enum DiffPalette {
     static let info = NSColor.controlAccentColor
     static let add = NSColor.systemGreen
     static let del = NSColor.systemRed
+    /// The line a link or comment jumped to.
+    static let highlight = NSColor.systemYellow.withAlphaComponent(0.35)
     static let addBg = add.withAlphaComponent(0.15)
     static let addGutter = add.withAlphaComponent(0.30)
     static let delBg = del.withAlphaComponent(0.15)
@@ -152,7 +155,7 @@ struct NativeDiffView: NSViewRepresentable {
         canvas.onComment = onComment
         canvas.onExpand = onExpand
         canvas.viewport = viewport
-        scroller.handler = { [weak canvas] id, center, animated in canvas?.scrollTo(id: id, center: center, animated: animated) }
+        scroller.handler = { [weak canvas] id, center, animated in canvas?.scrollTo(id: id, center: center, animated: animated) ?? false }
         canvas.configure(lines: lines, rows: rows, split: split, path: path, find: find, flash: flash, placed: placed, byLine: byLine)
     }
 }
@@ -373,8 +376,9 @@ final class DiffCanvas: NSView {
 
     // MARK: Scrolling
 
-    func scrollTo(id: Int, center: Bool, animated: Bool) {
-        guard let sv = scrollView, let row = rowOfId[id], let ei = layoutModel.entryOfRow[row] else { return }
+    @discardableResult
+    func scrollTo(id: Int, center: Bool, animated: Bool) -> Bool {
+        guard let sv = scrollView, let row = rowOfId[id], let ei = layoutModel.entryOfRow[row], sv.contentView.bounds.height > 1 else { return false }
         let clip = sv.contentView
         let e = layoutModel.entries[ei]
         let target = center ? e.top - (clip.bounds.height - e.height) / 2 : e.top
@@ -390,6 +394,7 @@ final class DiffCanvas: NSView {
             sv.reflectScrolledClipView(clip)
             setNeedsDisplay(visibleRect)
         }
+        return true
     }
 
     private func invalidate(rowsOf ids: [Int?]) {
@@ -456,8 +461,10 @@ final class DiffCanvas: NSView {
     private func drawUnified(row: Int, y: CGFloat, dirty: NSRect) {
         let l = lines[row]
         let h = Self.rowHeight
-        let selected = selection?.numbers[row] != nil || flash == l.id
-        let bg = selected ? DiffPalette.selected : background(l.kind)
+        let flashed = flash == l.id
+        let selected = selection?.numbers[row] != nil || flashed
+        let mark = flashed ? DiffPalette.highlight : DiffPalette.selected
+        let bg = selected ? mark : background(l.kind)
         if let bg { bg.setFill(); NSRect(x: dirty.minX, y: y, width: dirty.width, height: h).fill() }
         text(l).draw(at: NSPoint(x: Self.contentX, y: y + 1))
 
@@ -465,7 +472,7 @@ final class DiffCanvas: NSView {
         let gutter = NSRect(x: gx, y: y, width: Self.contentX, height: h)
         DiffPalette.background.setFill(); gutter.fill()
         if let bg { bg.setFill(); gutter.fill() }
-        if selected { DiffPalette.selected.setFill(); NSRect(x: gx, y: y, width: 108, height: h).fill() }
+        if selected { mark.setFill(); NSRect(x: gx, y: y, width: 108, height: h).fill() }
         else if let g = gutterColor(l.kind) {
             g.setFill()
             NSRect(x: l.kind == .del ? gx : gx + 54, y: y, width: 54, height: h).fill()
@@ -491,11 +498,13 @@ final class DiffCanvas: NSView {
         for (side, line, x0) in [("LEFT", r.left, CGFloat(0)), ("RIGHT", r.right, hw + 1)] {
             let half = NSRect(x: x0, y: y, width: hw, height: h)
             guard half.intersects(dirty) else { continue }
-            let selected = (selection?.side == side && selection?.numbers[row] != nil) || (line.map { flash == $0.id } ?? false)
-            let bg = line == nil ? DiffPalette.empty : selected ? DiffPalette.selected : background(line?.kind)
+            let flashed = line.map { flash == $0.id } ?? false
+            let selected = (selection?.side == side && selection?.numbers[row] != nil) || flashed
+            let mark = flashed ? DiffPalette.highlight : DiffPalette.selected
+            let bg = line == nil ? DiffPalette.empty : selected ? mark : background(line?.kind)
             if let bg { bg.setFill(); half.fill() }
             guard let line else { continue }
-            if selected { DiffPalette.selected.setFill(); NSRect(x: x0, y: y, width: 50, height: h).fill() }
+            if selected { mark.setFill(); NSRect(x: x0, y: y, width: 50, height: h).fill() }
             else if let g = gutterColor(line.kind) { g.setFill(); NSRect(x: x0, y: y, width: 50, height: h).fill() }
             drawNumber(side == "LEFT" ? line.oldNo : line.newNo, rightEdge: x0 + 44, y: y)
             if line.kind == .add || line.kind == .del {

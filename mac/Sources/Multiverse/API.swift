@@ -48,6 +48,10 @@ final class API: Sendable {
     func clearDecisions(_ p: PendingPr) async throws -> Walkthrough? {
         (try await request("DELETE", prPath(p, "walkthrough/decision")) as WalkthroughResponse).walkthrough
     }
+    func commitDiff(_ p: PendingPr, sha: String) async throws -> String {
+        struct R: Decodable { let diff: String }
+        return (try await request("POST", prPath(p, "commit"), body: ["sha": sha], timeout: 60) as R).diff
+    }
     func timeline(_ p: PendingPr) async throws -> PrTimeline { try await request("GET", prPath(p, "timeline")) }
     func review(_ p: PendingPr) async throws -> Draft {
         (try await request("POST", prPath(p, "review")) as DraftResponse).draft

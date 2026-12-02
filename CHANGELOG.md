@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.21.0]
+
+- Timeline: click a commit to see only that commit's diff. For a group of commits, expand it to pick one, several or all of them.
+- Review: clicking a comment's file:line link now waits for the diff to be ready, scrolls to the line and highlights it.
+
 ## [1.20.3]
 
 - Diff: threads have Resolve and Reopen buttons, so you can close a thread without replying.

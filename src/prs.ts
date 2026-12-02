@@ -266,6 +266,10 @@ export const getInfo = (r: PrRef) =>
 
 export const getDiff = (r: PrRef) => gh(["pr", "diff", String(r.number), "--repo", slug(r)]);
 
+/** The diff one commit introduces, as a unified diff. */
+export const getCommitDiff = (r: PrRef, sha: string) =>
+  gh(["api", `repos/${r.owner}/${r.repo}/commits/${sha}`, "-H", "Accept: application/vnd.github.diff"]);
+
 export async function getChecks(r: PrRef): Promise<{ name: string; state: string }[]> {
   try {
     return await ghJson(["pr", "checks", String(r.number), "--repo", slug(r), "--json", "name,state"]);

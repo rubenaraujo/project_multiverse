@@ -283,8 +283,21 @@ struct AuthInfo: Decodable, Equatable {
 struct TimelineEvent: Codable, Identifiable {
     let kind: String, at: String, actor: String, title: String
     let detail: String?, comments: Int?, newerCommits: Int?, bot: Bool?
+    let commitList: [CommitRef]?
     var id: String { "\(at)|\(kind)|\(actor)|\(title)" }
     var date: Date { ISO8601DateFormatter().date(from: at) ?? .distantPast }
+}
+
+struct CommitRef: Codable, Identifiable, Hashable {
+    let oid: String, short: String, headline: String
+    var id: String { oid }
+}
+
+/// The commits a timeline row stands for, and which of them the diff sheet starts on.
+struct CommitSelection: Identifiable {
+    let commits: [CommitRef]
+    let initial: Set<String>
+    var id: String { commits.map(\.oid).joined() + initial.sorted().joined() }
 }
 
 struct PrTimeline: Codable {

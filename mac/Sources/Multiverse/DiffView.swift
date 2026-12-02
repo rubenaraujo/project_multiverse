@@ -185,12 +185,14 @@ private struct FileRow: View {
     }
 }
 
-private struct FileDiff: View {
+struct FileDiff: View {
     let file: DiffFile
     let comments: [DraftComment]
     let threads: [ReviewThread]
     let me: String
     let onMove: (Int) -> Void
+    /// Set when showing one commit: the file is read at that commit, and the PR's viewed marks do not apply.
+    var commitRef: String? = nil
     @Environment(Store.self) private var store
     @State private var find = ""
     @State private var findIndex = 0
@@ -201,6 +203,7 @@ private struct FileDiff: View {
     @State private var src: [String]?
     @State private var open: Set<Int> = []
     @State private var shown: [DiffLine]?
+    @State private var preparing = true
     @State private var expanding = false
     @State private var expandError: String?
     @State private var target: DiffTarget?
@@ -234,7 +237,7 @@ private struct FileDiff: View {
     /// Loads the file once; the eager load after opening a file stays silent if it fails.
     private func ensureSource(silent: Bool = false) async -> Bool {
         if src != nil { return true }
-        guard let ref = store.detail?.info.headRefOid, let pr = store.selected else { return false }
+        guard let ref = commitRef ?? store.detail?.info.headRefOid, let pr = store.selected else { return false }
         if !silent { expanding = true; expandError = nil }
         defer { if !silent { expanding = false } }
         do { src = splitSource(try await store.fileContent(pr, path: file.path, ref: ref)); return true }
@@ -255,9 +258,11 @@ private struct FileDiff: View {
     }
 
     private func prepare() async {
+        preparing = true
         open = []; src = nil
         recompute()
         if canExpand && file.status != .added, await ensureSource(silent: true) { recompute() }
+        preparing = false
     }
 
     private func threadPlacement() -> DiffLogic.Placement { DiffLogic.placement(lines: lines, threads: threads) }
@@ -315,10 +320,12 @@ private struct FileDiff: View {
                     }
                     .buttonStyle(.bordered).disabled(expanding).help("Show the whole file, not just the changed hunks")
                 }
-                Button { store.toggleViewed(file.path) } label: {
-                    Label("Viewed", systemImage: store.isViewed(file.path) ? "checkmark.square.fill" : "square")
+                if commitRef == nil {
+                    Button { store.toggleViewed(file.path) } label: {
+                        Label("Viewed", systemImage: store.isViewed(file.path) ? "checkmark.square.fill" : "square")
+                    }
+                    .buttonStyle(.bordered).help("Mark this file as viewed (V)")
                 }
-                .buttonStyle(.bordered).help("Mark this file as viewed (V)")
                 } }.layoutPriority(1)
                 if toolbarW >= 620 {
                     Badge(text: "+\(file.adds)", color: Theme.accent)
@@ -365,11 +372,21 @@ private struct FileDiff: View {
                         .onChange(of: find) { if let f = matches.first { scroller.scrollTo(scrollId(lines[f].id)) } }
                         .task(id: store.focusLine) {
                             guard let t = store.focusLine, t.path == file.path else { return }
+                            // Line ids change when the whole file is loaded, so wait for that and for the view to exist.
+                            for _ in 0..<40 where preparing || scroller.handler == nil { try? await Task.sleep(for: .milliseconds(75)) }
                             try? await Task.sleep(for: .milliseconds(120))
+                            if Task.isCancelled { return }
                             if let l = lines.first(where: { t.side == "LEFT" ? ($0.kind == .del && $0.oldNo == t.line) : ($0.kind != .del && $0.newNo == t.line) }) {
-                                scroller.scrollTo(scrollId(l.id), animated: true)
+                                // The first tries can land before the canvas has a size or layout, so retry until it takes.
+                                var done = false
+                                for _ in 0..<30 where !done {
+                                    done = scroller.scrollTo(scrollId(l.id))
+                                    if !done { try? await Task.sleep(for: .milliseconds(80)) }
+                                }
+                                try? await Task.sleep(for: .milliseconds(250))
+                                scroller.scrollTo(scrollId(l.id))
                                 flash = l.id
-                                try? await Task.sleep(for: .seconds(2)); flash = nil
+                                try? await Task.sleep(for: .seconds(6)); flash = nil
                             }
                             store.focusLine = nil
                         }
