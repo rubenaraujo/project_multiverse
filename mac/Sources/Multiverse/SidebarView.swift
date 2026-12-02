@@ -120,6 +120,7 @@ struct SidebarView: View {
         .toolbar {
             if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
             ToolbarItemGroup(placement: .primaryAction) {
+                refreshButton
                 reviewMenu
                 filterMenu
             }.flat()
@@ -167,10 +168,18 @@ struct SidebarView: View {
                 if store.filtersActive { Divider(); Button("Clear filters") { store.clearFilters() } }
             } label: {
                 let on = store.filtersActive || store.sort != .repo
-                Label("View", systemImage: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                ToolbarGlyph(name: on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
             .menuIndicator(.hidden).help("Sort, filter and density")
             .accessibilityLabel("Sort and filter")
+    }
+
+    private var refreshButton: some View {
+        Button { Task { await store.refresh() } } label: {
+            if store.refreshing { ProgressView().controlSize(.small) } else { ToolbarGlyph(name: "arrow.clockwise", size: 12) }
+        }
+        .help(store.refreshing ? "Checking for new pull requests…" : "Refresh (⌘R)").disabled(store.refreshing)
+        .accessibilityLabel("Refresh pull requests")
     }
 
     private var reviewMenu: some View {
@@ -183,7 +192,7 @@ struct SidebarView: View {
             Button("Review all (\(store.prs.count))", systemImage: "sparkles.rectangle.stack") { store.enqueue(store.prs) }
                 .disabled(store.prs.isEmpty)
         } label: {
-            Label("Review", systemImage: "sparkles")
+            ToolbarGlyph(name: "sparkles")
         }
         .menuIndicator(.hidden).help("Review several PRs")
         .accessibilityLabel("Review several pull requests")
@@ -433,4 +442,13 @@ private struct NoSelectionHighlight: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ v: Probe, context: Context) { DispatchQueue.main.async { v.apply() } }
+}
+
+/// Icon for the sidebar toolbar. The size is tuned per glyph so they look equally big: arrow.clockwise fills its box more than the others.
+private struct ToolbarGlyph: View {
+    let name: String
+    var size: CGFloat = 14
+    var body: some View {
+        Image(systemName: name).font(.system(size: size)).frame(width: 22, height: 22)
+    }
 }

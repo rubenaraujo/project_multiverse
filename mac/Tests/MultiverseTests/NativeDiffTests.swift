@@ -20,26 +20,26 @@ diff --git a/src/a.py b/src/a.py
 
 @Suite struct DiffLayoutTests {
     private func layout() -> DiffLayout {
-        // rows 0..3 of height 10; note 0 (height 30) loose, note 1 (height 50) under row 1
+        // rows 0..3 of height 10; note 0 (height 30) loose (shown after the last row), note 1 (height 50) under row 1
         DiffLayout(rows: 4, rowHeight: 10, heights: [30, 50], loose: [0], after: [1: [1]])
     }
 
     @Test func stacksRowsAndNotesInOrder() {
         let l = layout()
         #expect(l.total == 120)
-        #expect(l.entries.map(\.top) == [0, 30, 40, 50, 100, 110])
-        #expect(l.entries.map(\.note) == [0, nil, nil, 1, nil, nil] as [Int?])
-        #expect(l.entryOfRow[0] == 1 && l.entryOfRow[1] == 2 && l.entryOfRow[2] == 4)
+        #expect(l.entries.map(\.top) == [0, 10, 20, 70, 80, 90])
+        #expect(l.entries.map(\.note) == [nil, nil, 1, nil, nil, 0] as [Int?])
+        #expect(l.entryOfRow[0] == 0 && l.entryOfRow[1] == 1 && l.entryOfRow[2] == 3)
     }
 
     @Test func aPositionBelongsToTheRowItIsOnOrHangsUnder() {
         let l = layout()
-        #expect(l.row(atY: 5) == 0)      // loose note counts as row 0
-        #expect(l.row(atY: 35) == 0)
-        #expect(l.row(atY: 45) == 1)
-        #expect(l.row(atY: 60) == 1)     // inside the note under row 1
-        #expect(l.row(atY: 95) == 1)
-        #expect(l.row(atY: 105) == 2)
+        #expect(l.row(atY: 5) == 0)
+        #expect(l.row(atY: 15) == 1)
+        #expect(l.row(atY: 45) == 1)     // inside the note under row 1
+        #expect(l.row(atY: 75) == 2)
+        #expect(l.row(atY: 85) == 3)
+        #expect(l.row(atY: 100) == 3)    // loose note sits after the last row
         #expect(l.row(atY: 119.9) == 3)
     }
 
@@ -53,8 +53,8 @@ diff --git a/src/a.py b/src/a.py
     @Test func visibleRangeCoversExactlyTheEntriesOnScreen() {
         let l = layout()
         #expect(l.visible(from: 0, to: 120) == 0..<6)
-        #expect(l.visible(from: 35, to: 41) == 1..<3)
-        #expect(l.visible(from: 90, to: 100) == 3..<4)
+        #expect(l.visible(from: 35, to: 41) == 2..<3)
+        #expect(l.visible(from: 90, to: 100) == 5..<6)
     }
 
     @Test func aLargeFileIsAddressedInLogarithmicTime() {

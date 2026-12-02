@@ -268,3 +268,35 @@ struct HoverCopy: ViewModifier {
             .animation(Motion.quick, value: hovering)
     }
 }
+
+
+/// The red close dot of a window's traffic lights, for every dialog, so they all close the same way.
+private struct CloseDot: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var hovering = false
+    let disabled: Bool
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, 18)
+            .overlay(alignment: .topLeading) {
+                Button { if let action { action() } else { dismiss() } } label: {
+                    Circle().fill(Color(nsColor: .systemRed)).frame(width: 12, height: 12)
+                        .overlay {
+                            Image(systemName: "xmark").font(.system(size: 7, weight: .heavy)).foregroundStyle(.black.opacity(0.6)).opacity(hovering ? 1 : 0)
+                        }
+                        .padding(10).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).keyboardShortcut(.cancelAction).disabled(disabled)
+                .onHover { hovering = $0 }
+                .help("Close").accessibilityLabel("Close")
+            }
+    }
+}
+
+extension View {
+    func closeDot(disabled: Bool = false, action: (() -> Void)? = nil) -> some View {
+        modifier(CloseDot(disabled: disabled, action: action))
+    }
+}

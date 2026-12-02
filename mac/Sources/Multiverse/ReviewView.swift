@@ -272,7 +272,7 @@ struct EditSheet: View {
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(body_.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(20).frame(width: 560).background(Theme.surface)
+        .padding(20).frame(width: 560).background(Theme.surface).closeDot()
         .onAppear { body_ = comment.body; suggestion = comment.suggestion ?? ""; blocker = comment.severity == "blocker" }
     }
 }
@@ -290,7 +290,6 @@ struct AskSheet: View {
             HStack {
                 Text("Ask about: \(comment.title)").font(.title3.weight(.semibold))
                 Spacer()
-                Button("Close") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -304,7 +303,7 @@ struct AskSheet: View {
                 Task { await store.ask(q, commentId: comment.id) }
             }
         }
-        .padding(20).frame(width: 600, height: 480).background(Theme.surface)
+        .padding(20).frame(width: 600, height: 480).background(Theme.surface).closeDot()
     }
 }
 
@@ -416,7 +415,7 @@ struct NewCommentSheet: View {
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || saving)
             }
         }
-        .padding(20).frame(width: 620).background(Theme.surface)
+        .padding(20).frame(width: 620).background(Theme.surface).closeDot()
     }
 }
 

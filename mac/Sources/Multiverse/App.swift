@@ -236,12 +236,6 @@ struct MainView: View {
                 Button { withAnimation(Motion.smooth) { columns = columns == .detailOnly ? .all : .detailOnly } } label: { Label("Toggle sidebar", systemImage: "sidebar.left") }
                     .help("Show or hide the sidebar")
             }.flat()
-            ToolbarItem {
-                Button { Task { await store.refresh() } } label: {
-                    if store.refreshing { ProgressView().controlSize(.small) } else { Label("Refresh", systemImage: "arrow.clockwise") }
-                }
-                .help(store.refreshing ? "Checking for new pull requests…" : "Refresh (⌘R)").disabled(store.refreshing)
-            }.flat()
             ToolbarItem { AccountBadge() }.flat()
             ToolbarItem {
                 Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
@@ -425,8 +419,7 @@ struct ShortcutsSheet: View {
                 }
             }
             Text("Single keys are ignored while you type in a text field.").font(.caption).foregroundStyle(Theme.muted)
-            HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction) }
         }
-        .padding(22).frame(width: 440).background(Theme.background)
+        .padding(22).frame(width: 440).background(Theme.background).closeDot()
     }
 }

@@ -13,6 +13,8 @@ struct SubmitView: View {
         if let detail = store.detail {
             let d = store.draft ?? Draft(key: "", sessionId: "", headSha: "", summary: "", recommendation: "", considered: 0, dropped: 0, skimmed: [], comments: [], chat: [])
             let accepted = d.comments.filter { $0.status == "accepted" }
+            // New commits only matter when accepted comments would be placed on lines that may have moved.
+            let stale = detail.stale && !accepted.isEmpty
             let mine = detail.threads.filter { !$0.isResolved && $0.comments.first?.author == detail.me }
             let live = store.config?.allowPosting == true
             ScrollView {
@@ -20,7 +22,6 @@ struct SubmitView: View {
                     HStack {
                         Text("Submit review").font(.title3.weight(.semibold))
                         Spacer()
-                        Button("Close") { store.submitting = false }.keyboardShortcut(.cancelAction)
                     }
                     Card {
                         VStack(alignment: .leading, spacing: 6) {
@@ -36,7 +37,6 @@ struct SubmitView: View {
                             if store.draft != nil { Text("\(accepted.count) accepted (\(blockers) blocker\(blockers == 1 ? "" : "s"), \(accepted.count - blockers) optional) · \(undecided) undecided · \(d.comments.filter { $0.status == "dropped" }.count) dropped. Only accepted comments are sent.")
                                 .foregroundStyle(Theme.muted) }
                             if inBody > 0 { Text("\(inBody) can't be placed on a diff line and will go in the review body.").font(.caption).foregroundStyle(Theme.muted) }
-                            if detail.stale { Label("The PR has new commits since this draft. Re-run the review before posting.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning) }
                         }
                     }
                     let w = warnings(d, detail.stale)
@@ -75,8 +75,8 @@ struct SubmitView: View {
                             if sending { HStack(spacing: 6) { ProgressView().controlSize(.small); Text(store.pendingSend != nil ? "Sending…" : live ? "Posting…" : "Working…") } }
                             else { Label(live ? "Submit review" : "Submit (dry run)", systemImage: "paperplane.fill") }
                         }
-                        .buttonStyle(.borderedProminent).tint(live && event == "REQUEST_CHANGES" ? Theme.danger : nil).disabled(sending || detail.stale && live || nothingToPost(accepted.count))
-                        .help(nothingToPost(accepted.count) ? "Add a message or accept a comment first, or choose Approve or Request changes" : "")
+                        .buttonStyle(.borderedProminent).tint(live && event == "REQUEST_CHANGES" ? Theme.danger : nil).disabled(sending || stale && live || nothingToPost(accepted.count))
+                        .help(stale && live ? "New commits arrived: re-run the review, or drop the accepted comments to submit only a verdict" : nothingToPost(accepted.count) ? "Add a message or accept a comment first, or choose Approve or Request changes" : "")
                     }
                     if sending { SendingStrip(text: "Sending review") }
                     if let r = result { ResultCard(result: r) }
@@ -107,7 +107,7 @@ struct SubmitView: View {
         if event == "REQUEST_CHANGES" && blockers == 0 { w.append("Requesting changes without any accepted blocker.") }
         if event == "COMMENT" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Nothing to post: no accepted comments and no message.") }
         if undecided > 0 { w.append("\(undecided) comment\(undecided == 1 ? " is" : "s are") still undecided and won't be sent.") }
-        if stale { w.append("The PR has new commits since this draft.") }
+        if stale { w.append(acc.isEmpty ? "The PR has new commits since this draft. Your review will apply to the latest commit." : "The PR has new commits since this draft. Re-run the review before posting.") }
         return w
     }
 

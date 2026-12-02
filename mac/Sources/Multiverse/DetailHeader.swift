@@ -205,7 +205,7 @@ struct ApproveSheet: View {
                 .buttonStyle(.borderedProminent).disabled(sending).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20).frame(width: 460).background(Theme.background)
+        .padding(20).frame(width: 460).background(Theme.background).closeDot(disabled: sending)
     }
 
     private func send(_ live: Bool) async {

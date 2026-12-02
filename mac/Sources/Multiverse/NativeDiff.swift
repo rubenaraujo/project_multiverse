@@ -7,7 +7,7 @@ struct DiffLayout {
     struct Entry: Equatable {
         let top: CGFloat
         let height: CGFloat
-        /// The code row this entry is, or follows (loose notes count as row 0).
+        /// The code row this entry is, or follows (loose notes count as the last row).
         let row: Int
         /// Index into the notes when this entry is a note; nil for a code row.
         let note: Int?
@@ -18,16 +18,16 @@ struct DiffLayout {
     private(set) var total: CGFloat = 0
     private(set) var entryOfRow: [Int: Int] = [:]
 
-    /// `loose` notes come first; `after[row]` lists the notes shown right under a code row. `heights` is indexed by note.
+    /// `loose` notes (threads whose line is not in this diff, e.g. outdated ones) go after the last row; `after[row]` lists the notes shown right under a code row. `heights` is indexed by note.
     init(rows: Int, rowHeight: CGFloat, heights: [CGFloat], loose: [Int], after: [Int: [Int]]) {
         var y: CGFloat = 0
         func add(note n: Int, row: Int) { entries.append(Entry(top: y, height: heights[n], row: row, note: n)); y += heights[n] }
-        for n in loose { add(note: n, row: 0) }
         for r in 0..<rows {
             entryOfRow[r] = entries.count
             entries.append(Entry(top: y, height: rowHeight, row: r, note: nil)); y += rowHeight
             for n in after[r] ?? [] { add(note: n, row: r) }
         }
+        for n in loose { add(note: n, row: max(rows - 1, 0)) }
         total = y
     }
 

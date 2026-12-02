@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.20.1]
+
+- Diff: comments on code that is no longer in the diff (outdated threads) now show at the end of the file, not at the top.
+- Submit review: an approval or comment with no accepted comments can be sent even if the PR has new commits (it applies to the latest commit, with a notice). With accepted comments it still asks you to re-run the review first. The duplicate warning is gone.
+- Every dialog now closes with the red dot at its top left, like the Settings window.
+- The Refresh button moved from the title bar to the sidebar header, next to Review and the filter, with icons of the same size.
+
 ## [1.20.0]
 
 - Diff: each hidden block of unchanged lines has its own "expand" control, so you no longer have to expand everything.

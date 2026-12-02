@@ -81,6 +81,15 @@ test("refuses to post when the PR head moved since the draft", async () => {
   assert.ok(!(await sb.calls()).some((c) => c.args.includes("--method")));
 });
 
+test("an approval with no accepted comments goes through on the current head", async () => {
+  await sb.routes([{ match: "headRefOid", stdout: "fff9999aaa\n" }, { match: "--method POST", stdout: "{}" }]);
+  const d = draft();
+  d.comments.forEach((c) => (c.status = "dropped"));
+  await submit(pr, d, { event: "APPROVE" });
+  const post = (await sb.calls()).find((c) => c.args.includes("--method"))!;
+  assert.equal(JSON.parse(post.input!).commit_id, "fff9999aaa");
+});
+
 test("resolves the chosen threads, after the review is posted", async () => {
   await submit(pr, draft(), { event: "COMMENT", resolveThreadIds: ["T1", "T2"] });
   const calls = await sb.calls();
