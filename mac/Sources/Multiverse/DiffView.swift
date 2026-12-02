@@ -43,6 +43,22 @@ struct DiffView: View {
         if let n = rotated.first(where: { !store.isViewed($0) }) { store.diffFile = n }
     }
 
+    /// Comments on the whole file first, then by line.
+    static func sortedThreads(_ list: [ReviewThread]) -> [ReviewThread] {
+        list.sorted { ($0.line ?? $0.originalLine ?? 0) < ($1.line ?? $1.originalLine ?? 0) }
+    }
+
+    private func jump(to t: ReviewThread) {
+        store.collapsedThreads.remove(t.id)
+        store.diffFile = t.path
+        if let n = t.line ?? t.originalLine { store.focusLine = JumpTarget(path: t.path, side: t.diffSide ?? "RIGHT", line: n) }
+    }
+
+    private func jump(to d: DraftComment) {
+        store.diffFile = d.path
+        store.focusLine = JumpTarget(path: d.path, side: d.side, line: d.line)
+    }
+
     private func commentCount(_ f: DiffFile) -> Int {
         (store.draft?.comments.filter { $0.path == f.path }.count ?? 0) + (store.detail?.threads.filter { $0.path == f.path }.count ?? 0)
     }
@@ -67,13 +83,22 @@ struct DiffView: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                 }
-                List(selection: Binding(get: { current?.path }, set: { store.diffFile = $0 })) {
+                List(selection: Binding(get: { current?.path }, set: { if let p = $0 { store.diffFile = p } })) {
                     ForEach(groups, id: \.dir) { g in
                         Section(isExpanded: Binding(get: { !collapsed.contains(g.dir) },
                                                     set: { if $0 { collapsed.remove(g.dir) } else { collapsed.insert(g.dir) } })) {
                             ForEach(g.files) { f in
-                                FileRow(file: f, adds: f.adds, dels: f.dels, comments: commentCount(f), viewed: store.isViewed(f.path)) { store.toggleViewed(f.path) }
+                                let fileThreads = Self.sortedThreads(store.detail?.threads.filter { $0.path == f.path } ?? [])
+                                let fileDrafts = (store.draft?.comments.filter { $0.path == f.path } ?? []).sorted { $0.line < $1.line }
+                                let open = store.filesWithOpenComments.contains(f.path)
+                                FileRow(file: f, adds: f.adds, dels: f.dels, comments: commentCount(f), viewed: store.isViewed(f.path),
+                                        canListComments: !fileThreads.isEmpty || !fileDrafts.isEmpty, commentsOpen: open,
+                                        onToggleComments: { if open { store.filesWithOpenComments.remove(f.path) } else { store.filesWithOpenComments.insert(f.path) } }) { store.toggleViewed(f.path) }
                                     .tag(f.path).listRowBackground(Color.clear)
+                                if open {
+                                    ForEach(fileThreads) { t in ThreadIndexRow(thread: t) { jump(to: t) }.selectionDisabled() }
+                                    ForEach(fileDrafts) { d in DraftIndexRow(draft: d) { jump(to: d) }.selectionDisabled() }
+                                }
                             }
                         } header: {
                             Text(g.dir.isEmpty ? "(root)" : g.dir).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -138,12 +163,58 @@ struct DiffView: View {
     }
 }
 
+/// One thread under its file in the file panel; clicking opens the file at that line.
+private struct ThreadIndexRow: View {
+    let thread: ReviewThread
+    let onOpen: () -> Void
+    var body: some View {
+        let first = thread.comments.first
+        Button(action: onOpen) {
+            HStack(spacing: 6) {
+                Image(systemName: thread.isResolved ? "checkmark.circle" : (thread.line ?? thread.originalLine) == nil ? "doc.text" : "circle.fill")
+                    .font(.caption2).foregroundStyle(thread.isResolved ? Theme.accent : Theme.warning).frame(width: 14)
+                Text((thread.line ?? thread.originalLine).map { "L\($0)" } ?? "File").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text("\(first?.author ?? ""): \((first?.body ?? "").replacingOccurrences(of: "\n", with: " "))").font(.caption).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .opacity(thread.isResolved ? 0.6 : 1)
+            .padding(.leading, 38).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).listRowBackground(Color.clear)
+        .help("Open the comment in the diff")
+        .accessibilityLabel("\(thread.isResolved ? "Resolved" : "Open") comment by \(first?.author ?? ""), \((thread.line ?? thread.originalLine).map { "line \($0)" } ?? "on the file")")
+    }
+}
+
+/// A proposed (not yet posted) comment under its file in the file panel.
+private struct DraftIndexRow: View {
+    let draft: DraftComment
+    let onOpen: () -> Void
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").font(.caption2).foregroundStyle(Theme.accent).frame(width: 14)
+                Text("L\(draft.line)").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text(draft.title.isEmpty ? draft.body.replacingOccurrences(of: "\n", with: " ") : draft.title).font(.caption).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 38).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).listRowBackground(Color.clear)
+        .help("Open the proposed comment in the diff")
+        .accessibilityLabel("Proposed comment, line \(draft.line)")
+    }
+}
+
 private struct FileRow: View {
     let file: DiffFile
     let adds: Int
     let dels: Int
     let comments: Int
     let viewed: Bool
+    var canListComments = false
+    var commentsOpen = false
+    var onToggleComments: () -> Void = {}
     let onToggleViewed: () -> Void
     var body: some View {
         HStack(spacing: 8) {
@@ -167,7 +238,16 @@ private struct FileRow: View {
             }
             Spacer(minLength: 4)
             if file.binary { Badge(text: "Binary", color: Theme.muted) }
-            if comments > 0 { Badge(text: "\(comments)", color: Theme.warning, icon: "text.bubble") }
+            if canListComments {
+                Button(action: onToggleComments) {
+                    HStack(spacing: 3) {
+                        Badge(text: "\(comments)", color: Theme.warning, icon: "text.bubble")
+                        Image(systemName: commentsOpen ? "chevron.down" : "chevron.right").font(.caption2).foregroundStyle(Theme.muted)
+                    }
+                }
+                .buttonStyle(.plain).help(commentsOpen ? "Hide the comments of this file" : "List the comments of this file")
+                .accessibilityLabel(commentsOpen ? "Hide comments" : "Show comments")
+            } else if comments > 0 { Badge(text: "\(comments)", color: Theme.warning, icon: "text.bubble") }
         }
         .opacity(viewed ? 0.55 : 1)
         .motion(Motion.quick, value: viewed)
@@ -399,21 +479,24 @@ struct FileDiff: View {
                                    onExpand: { ordinal in Task { await expandGap(ordinal) } }) { target = $0 }
                         .task(id: store.focusLine) {
                             guard let t = store.focusLine, t.path == file.path else { return }
-                            // Line ids change when the whole file is loaded, so wait for that and for the view to exist.
-                            for _ in 0..<40 where preparing || scroller.handler == nil { try? await Task.sleep(for: .milliseconds(75)) }
-                            try? await Task.sleep(for: .milliseconds(120))
+                            // Wait for the whole file to load and for the view to exist.
+                            for _ in 0..<150 where preparing || scroller.handler == nil { try? await Task.sleep(for: .milliseconds(20)) }
+                            // Ids come from the canvas itself: this closure can hold an older copy of the file with other ids.
+                            var found = false
+                            for i in 0..<120 where !Task.isCancelled {
+                                guard let id = scroller.lineId(side: t.side, line: t.line) else { try? await Task.sleep(for: .milliseconds(25)); continue }
+                                found = true
+                                // Early tries can land before the canvas has a size, and the notes above the line are measured after the first layout, so keep aligning for a moment.
+                                if i < 12 || flash != id { scroller.scrollTo(id) }
+                                if flash != id { flash = id }
+                                if i >= 12 { break }
+                                try? await Task.sleep(for: .milliseconds(100))
+                            }
                             if Task.isCancelled { return }
-                            if let l = lines.first(where: { t.side == "LEFT" ? ($0.kind == .del && $0.oldNo == t.line) : ($0.kind != .del && $0.newNo == t.line) }) {
-                                // The first tries can land before the canvas has a size or layout, so retry until it takes.
-                                var done = false
-                                for _ in 0..<30 where !done {
-                                    done = scroller.scrollTo(scrollId(l.id))
-                                    if !done { try? await Task.sleep(for: .milliseconds(80)) }
-                                }
-                                try? await Task.sleep(for: .milliseconds(250))
-                                scroller.scrollTo(scrollId(l.id))
-                                flash = l.id
-                                try? await Task.sleep(for: .seconds(6)); flash = nil
+                            if found {
+                                try? await Task.sleep(for: .seconds(6))
+                                if Task.isCancelled { return }
+                                flash = nil
                             }
                             store.focusLine = nil
                         }

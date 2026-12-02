@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.23.0]
+
+- Diff: the 💬 badge on a file in the file panel expands the list of its comments, including proposed ones. Click one to jump to its line.
+- Diff: jumping to a line is reliable now, also when another line is still highlighted, and the highlight stays on the right line.
+
 ## [1.22.0]
 
 - Diff: a Comments button folds or shows all review threads, or only the resolved ones, and each thread has its own fold chevron.

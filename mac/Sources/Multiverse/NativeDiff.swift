@@ -57,6 +57,9 @@ struct DiffLayout {
 /// Lets SwiftUI ask the AppKit diff to scroll without re-running the view that owns it.
 final class DiffScroller {
     var handler: ((Int, Bool, Bool) -> Bool)?
+    /// The canvas's own id for a numbered line, so callers do not depend on ids from an older copy of the file.
+    var lineLookup: ((String, Int) -> Int?)?
+    func lineId(side: String, line: Int) -> Int? { lineLookup?(side, line) }
     /// `id` is a line id (unified) or a row id (side by side).
     @discardableResult
     func scrollTo(_ id: Int, center: Bool = true, animated: Bool = false) -> Bool { handler?(id, center, animated) ?? false }
@@ -157,6 +160,9 @@ struct NativeDiffView: NSViewRepresentable {
         canvas.onExpand = onExpand
         canvas.viewport = viewport
         scroller.handler = { [weak canvas] id, center, animated in canvas?.scrollTo(id: id, center: center, animated: animated) ?? false }
+        scroller.lineLookup = { [weak canvas] side, n in
+            canvas?.lines.first { side == "LEFT" ? ($0.kind == .del && $0.oldNo == n) : ($0.kind != .del && $0.newNo == n) }?.id
+        }
         canvas.configure(lines: lines, rows: rows, split: split, path: path, find: find, flash: flash, collapsed: collapsed, placed: placed, byLine: byLine)
     }
 }
@@ -230,7 +236,9 @@ final class DiffCanvas: NSView {
         let newNotes = Self.notes(lines: lines, rows: rows, split: split, placed: placed, byLine: byLine)
         let fileChanged = newKey != key
         let findChanged = find != self.find
-        let structural = fileChanged || newNotes != notes || collapsed != self.collapsed
+        // The same-sized file can come back with new line ids (reloaded from source), which the id lookups depend on.
+        let idsChanged = !zip(lines, self.lines).allSatisfy { $0.id == $1.id }
+        let structural = fileChanged || idsChanged || newNotes != notes || collapsed != self.collapsed
         self.collapsed = collapsed
         let anchor = split != self.split && !self.lines.isEmpty ? topLineId() : nil
         let revealed = split == self.split && path == self.path ? firstRevealed(in: lines) : nil
