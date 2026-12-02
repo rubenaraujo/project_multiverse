@@ -1,6 +1,6 @@
 {
   "name": "multiverse",
-  "version": "1.20.2",
+  "version": "1.20.3",
   "description": "Native macOS app that wraps the code-review skill: live pending PRs, AI-drafted comments, follow-up questions, diff view, review submission, and editing of the review rules.",
   "scripts": {
     "start": "tsx src/server.ts",

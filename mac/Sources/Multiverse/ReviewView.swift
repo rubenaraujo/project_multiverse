@@ -42,12 +42,24 @@ struct ReviewView: View {
                         .buttonStyle(.bordered).disabled(store.detail == nil)
                         .help("Leave your own comment on a file and line")
                 }
+                .padding(.horizontal, Space.l)
                 if let d = store.draft {
+                    if store.detail?.stale == true, !d.sessionId.isEmpty, let pr = store.selected {
+                        Card {
+                            HStack(spacing: 10) {
+                                Label("New commits since this review. The comments below may be outdated.", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.callout).foregroundStyle(Theme.warning)
+                                Spacer()
+                                Button { store.startNow(pr) } label: { Label("Re-run review", systemImage: "sparkles") }
+                                    .buttonStyle(.bordered).disabled(store.state(pr.id).phase == .running)
+                            }
+                        }
+                    }
                     if !d.sessionId.isEmpty { SummaryCard(draft: d) }
                     if d.comments.isEmpty && !d.sessionId.isEmpty {
                         Card { Label("No comments proposed. Nothing blocking was found.", systemImage: "checkmark.seal").foregroundStyle(Theme.accent) }
                     }
-                    if d.comments.count > 1 { filterBar }
+                    if d.comments.count > 1 { filterBar.padding(.horizontal, Space.l) }
                     if filtered.isEmpty && !d.comments.isEmpty {
                         Text("No comments match this filter.").foregroundStyle(Theme.muted).padding(.vertical, 8)
                     }

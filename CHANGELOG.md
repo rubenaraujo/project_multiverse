@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.20.3]
+
+- Diff: threads have Resolve and Reopen buttons, so you can close a thread without replying.
+- Review: a notice appears when the PR has new commits since the AI review, with a Re-run review button.
+- Review: the Add comment button and the filter bar now line up with the rest of the content.
+- Updates: the check now writes to the log, and a clear message explains when the GitHub CLI is not signed in to github.com or cannot see the repository.
+
 ## [1.20.2]
 
 - Diff: a comment the app posted no longer shows twice (once as a draft and once as the GitHub thread).

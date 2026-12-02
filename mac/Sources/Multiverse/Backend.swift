@@ -33,6 +33,18 @@ final class Backend {
         return base.appendingPathComponent("logs/backend.log")
     }
 
+    /// Lets the app itself (for example the updater) write to the same log as the backend.
+    nonisolated static func appendLog(_ line: String) {
+        let fm = FileManager.default
+        let url = logFile
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
+        guard let h = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? h.close() }
+        _ = try? h.seekToEnd()
+        try? h.write(contentsOf: Data("[\(ISO8601DateFormatter().string(from: Date()))] app: \(line)\n".utf8))
+    }
+
     static func openLogs() {
         guard FileManager.default.fileExists(atPath: logFile.path) else { return }
         let console = URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")

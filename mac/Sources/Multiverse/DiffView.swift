@@ -432,6 +432,7 @@ struct ThreadInline: View {
     @Environment(Store.self) private var store
     let thread: ReviewThread
     let me: String
+    @State private var busy = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -442,6 +443,12 @@ struct ThreadInline: View {
                 if thread.isResolved { Badge(text: "Resolved", color: Theme.accent, icon: "checkmark.circle") }
                 if thread.isOutdated { Badge(text: "Outdated", color: Theme.warning) }
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
+                Button { Task { busy = true; await store.setThread(thread, resolved: !thread.isResolved); busy = false } } label: {
+                    Label(thread.isResolved ? "Reopen" : "Resolve", systemImage: thread.isResolved ? "arrow.uturn.backward" : "checkmark.circle")
+                }
+                .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.accent).disabled(busy)
+                .help(thread.isResolved ? "Reopen this thread" : "Close the thread without replying")
                 Button { store.replyingThread = thread } label: { Label(thread.isResolved ? "Open" : "Reply", systemImage: "arrowshape.turn.up.left") }
                     .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.info)
             }

@@ -70,14 +70,18 @@ final class Updater {
         switch state { case .checking, .downloading: return; default: break }
         guard canInstall else { state = .failed("This is a development build; updates only apply to the installed app."); return }
         state = .checking
+        Backend.appendLog("update check started (version \(Self.version), \(automatic ? "automatic" : "manual"), repo \(Self.repo))")
         do {
             let latest = try await Self.latestTag()
+            Backend.appendLog("latest release is \(latest)")
             lastChecked = .now
             guard Self.isNewer(latest, than: Self.version) else { state = .upToDate; return }
             if case .ready(let v) = state, v == latest { return }
             try await download(tag: latest)
         } catch {
-            state = .failed(error.localizedDescription)
+            Backend.appendLog("update failed: \(error.localizedDescription)")
+            let hint = await Self.diagnose(error.localizedDescription)
+            state = .failed(hint ?? error.localizedDescription)
         }
     }
 
@@ -167,9 +171,29 @@ final class Updater {
         return false
     }
 
+    /// A "not found" from gh almost always means gh is not signed in to github.com, or that account cannot see this private repo.
+    private static func diagnose(_ message: String) async -> String? {
+        let m = message.lowercased()
+        guard m.contains("not found") || m.contains("404") || m.contains("could not resolve") || m.contains("authenticat") else { return nil }
+        let status = (try? await gh(["auth", "status", "--hostname", "github.com"])) ?? "gh auth status failed"
+        Backend.appendLog("gh auth status (github.com): \(status.trimmingCharacters(in: .whitespacesAndNewlines))")
+        let signedIn = !status.lowercased().contains("not logged") && status != "gh auth status failed" && !status.lowercased().contains("failed")
+        if !signedIn {
+            return "gh is not signed in to github.com. Run `gh auth login --hostname github.com` in a terminal, then check again."
+        }
+        let repoVisible = (try? await gh(["repo", "view", repo, "--json", "name"])) != nil
+        Backend.appendLog("gh repo view \(repo): \(repoVisible ? "visible" : "not visible")")
+        return repoVisible
+            ? "The release was not found even though the repository is visible. See Help → Show Logs."
+            : "Your github.com account cannot see \(repo). Ask the owner for access, and make sure `gh auth status --hostname github.com` shows the right account."
+    }
+
     private static func gh(_ args: [String]) async throws -> String {
         guard let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first(where: { FileManager.default.isExecutableFile(atPath: $0) })
-        else { throw UpdateError("The GitHub CLI (gh) is needed to check for updates. Install it and run `gh auth login`.") }
+        else {
+            Backend.appendLog("gh not found in /opt/homebrew/bin or /usr/local/bin")
+            throw UpdateError("The GitHub CLI (gh) is needed to check for updates. Install it and run `gh auth login`.")
+        }
         return try await run(path, args, env: ["GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1"])
     }
 
@@ -181,12 +205,14 @@ final class Updater {
             p.environment = ProcessInfo.processInfo.environment.merging(env) { $1 }
             let out = Pipe(), err = Pipe()
             p.standardOutput = out; p.standardError = err
+            Backend.appendLog("run \((exe as NSString).lastPathComponent) \(args.joined(separator: " "))")
             try p.run()
             let data = out.fileHandleForReading.readDataToEndOfFile()
             let errData = err.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
             guard p.terminationStatus == 0 else {
                 let msg = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                Backend.appendLog("exit \(p.terminationStatus): \(msg.isEmpty ? "(no output)" : msg)")
                 throw UpdateError(msg.isEmpty ? "\((exe as NSString).lastPathComponent) failed." : msg)
             }
             return String(decoding: data, as: UTF8.self)
