@@ -6,22 +6,44 @@ on:
   pull_request:
 permissions:
   contents: write
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 jobs:
-  build:
+  # Cheap Linux job for every push and pull request; macOS minutes are reserved for releases.
+  backend:
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Check VERSION matches package.json
+        run: test "$(cat VERSION)" = "$(node -p "require('./package.json').version")"
+      - run: npm ci --no-audit --no-fund --loglevel=error
+      - run: npm run typecheck
+      - run: npm test
+
+  # The only macOS job: runs for pull requests that touch the app, and for release tags.
+  app:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'pull_request' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: brew install jq || true
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: mac/.build
+          key: swift-${{ runner.os }}-${{ hashFiles('mac/Package.swift', 'mac/Sources/**', 'mac/Tests/**') }}
+          restore-keys: swift-${{ runner.os }}-
       - name: Check VERSION matches package.json
         run: test "$(cat VERSION)" = "$(node -p "require('./package.json').version")"
       - name: Package (typecheck, backend tests, app, DMG)
         run: ./scripts/release.sh
       - run: ./mac/test.sh
       - uses: actions/upload-artifact@v4
-        with: { name: dmg, path: "dist/*" }
+        with: { name: dmg, path: "dist/*", retention-days: 7 }
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
