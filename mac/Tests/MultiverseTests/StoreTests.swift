@@ -19,6 +19,16 @@ private func pr(_ repo: String, _ n: Int, title: String = "T", author: String = 
         return s
     }
 
+    @Test func aStickyToastSurvivesUntilDismissed() async throws {
+        let s = Store()
+        s.show("Failed", sticky: true)
+        s.show("Plain")
+        #expect(s.toastSticky == false)
+        s.show("Failed", sticky: true)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(s.toast == "Failed" && s.toastSticky)
+    }
+
     @Test func sortsByRepoThenNumberByDefault() {
         let s = store([pr("b/x", 1), pr("a/y", 9), pr("a/y", 2)])
         #expect(s.visiblePrs.map(\.id) == ["a/y#2", "a/y#9", "b/x#1"])

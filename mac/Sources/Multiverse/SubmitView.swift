@@ -114,7 +114,11 @@ struct SubmitView: View {
     private func send(dry: Bool) async {
         sending = true; defer { sending = false }
         if dry { result = await store.submitDry(event: event, body: message, resolve: Array(resolve)) }
-        else { result = await store.submit(event: event, body: message, resolve: Array(resolve)) }
+        else {
+            // The undo countdown and the outcome live in the toast, so the dialog gets out of the way.
+            store.submitting = false
+            if await store.submit(event: event, body: message, resolve: Array(resolve)) != nil { store.show("Review posted", error: false) }
+        }
     }
 }
 

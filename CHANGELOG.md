@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.20.0]
+
+- Diff: each hidden block of unchanged lines has its own "expand" control, so you no longer have to expand everything.
+- Settings: a compact icon rail replaces the sidebar, with a collapse toggle in the title bar like the main window.
+- Walkthrough: "Looks good" moves on to the next step, and a ⋯ menu replaces "Generate again" with "Clear decisions" and "Regenerate walkthrough" (both ask first).
+- Editing a comment now has a "Blocker" toggle.
+- Submit review: the dialog closes when you send, the toast keeps the undo countdown and then shows the result. Errors stay until dismissed.
+
 ## [1.19.1]
 
 - Sidebar: the status dot on avatars now only shows when a PR needs attention (green, red or amber) and a tooltip explains why.

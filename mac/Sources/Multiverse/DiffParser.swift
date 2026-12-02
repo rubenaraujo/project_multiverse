@@ -9,6 +9,8 @@ struct DiffLine: Identifiable, Sendable {
     let newNo: Int?
     /// Character range that really changed, for a line paired with its replacement.
     var changed: Range<Int>? = nil
+    /// On a hunk header: unchanged lines hidden above it (or below the last hunk), which a click can reveal.
+    var hidden = 0
 }
 
 struct DiffFile: Identifiable, Sendable {

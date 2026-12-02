@@ -16,8 +16,8 @@ extension Store {
         }
     }
 
-    func edit(_ c: DraftComment, body: String, suggestion: String) async {
-        await patch(c, ["body": body, "suggestion": suggestion])
+    func edit(_ c: DraftComment, body: String, suggestion: String, severity: String) async {
+        await patch(c, ["body": body, "suggestion": suggestion, "severity": severity])
     }
 
     func patch(_ c: DraftComment, _ p: [String: Any]) async {
@@ -119,7 +119,7 @@ extension Store {
                 await reload(pr); await refreshDrafts()
             }
             return r
-        } catch { show(error.localizedDescription); return nil }
+        } catch { show(error.localizedDescription, sticky: true); return nil }
     }
 
     func apply(_ d: Draft, to id: String) {

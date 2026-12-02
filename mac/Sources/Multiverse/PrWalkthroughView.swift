@@ -5,6 +5,7 @@ struct PrWalkthroughView: View {
     @Environment(Store.self) private var store
     @State private var index = 0
     @State private var confirmClear = false
+    @State private var confirmRegenerate = false
 
     var body: some View {
         Group {
@@ -58,7 +59,12 @@ struct PrWalkthroughView: View {
                 HStack {
                     Text("\(done) of \(w.steps.count) steps decided").font(.caption).foregroundStyle(Theme.muted)
                     Spacer()
-                    if done > 0 { Button("Clear") { confirmClear = true }.buttonStyle(.link).font(.caption) }
+                    Menu {
+                        Button("Clear decisions") { confirmClear = true }.disabled(done == 0)
+                        Button("Regenerate walkthrough") { confirmRegenerate = true }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .foregroundStyle(Theme.muted).help("Walkthrough actions").accessibilityLabel("Walkthrough actions")
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(w.steps.enumerated()), id: \.element.id) { n, s in
@@ -76,8 +82,6 @@ struct PrWalkthroughView: View {
                     }
                 }
                 if !w.uncovered.isEmpty { uncovered(w) }
-                Button("Generate again") { if let pr = store.selected { store.walkthroughs[pr.id] = nil; store.generateWalkthrough(pr) } }
-                    .buttonStyle(.link).font(.caption)
             }
             .padding(Space.m)
         }
@@ -86,6 +90,10 @@ struct PrWalkthroughView: View {
             Button("Clear decisions", role: .destructive) { if let pr = store.selected { store.clearDecisions(pr) } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Comments you already added to Review stay there.") }
+        .confirmationDialog("Regenerate this walkthrough?", isPresented: $confirmRegenerate) {
+            Button("Regenerate", role: .destructive) { if let pr = store.selected { store.walkthroughs[pr.id] = nil; store.generateWalkthrough(pr) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The AI reads the code again, which can take a few minutes. Your decisions on the current steps are lost; comments you added to Review stay.") }
     }
 
     @ViewBuilder private func decisionIcon(_ d: String?) -> some View {
@@ -129,7 +137,7 @@ struct PrWalkthroughView: View {
                 }
             }
             HStack {
-                decisionButton(pr, i, "good", "Looks good", "checkmark", decision)
+                decisionButton(pr, i, "good", "Looks good", "checkmark", decision, steps: w.steps.count)
                 decisionButton(pr, i, "doubt", "I have a doubt", "questionmark", decision)
                 decisionButton(pr, i, "problem", "Problem", "exclamationmark", decision)
                 Spacer()
@@ -146,9 +154,12 @@ struct PrWalkthroughView: View {
 
     private func tint(_ value: String) -> Color { value == "good" ? Theme.accent : value == "doubt" ? Theme.warning : Theme.danger }
 
-    private func decisionButton(_ pr: PendingPr, _ i: Int, _ value: String, _ title: String, _ icon: String, _ current: String?) -> some View {
+    private func decisionButton(_ pr: PendingPr, _ i: Int, _ value: String, _ title: String, _ icon: String, _ current: String?, steps: Int = 0) -> some View {
         let on = current == value
-        return Button { store.decide(pr, step: i, value) } label: {
+        return Button {
+            store.decide(pr, step: i, value)
+            if value == "good", !on, i + 1 < steps { index = i + 1 }
+        } label: {
             Label(title, systemImage: icon).fontWeight(.medium)
                 .padding(.horizontal, Space.m).padding(.vertical, 7)
                 .foregroundStyle(on ? Color.black.opacity(0.85) : tint(value))

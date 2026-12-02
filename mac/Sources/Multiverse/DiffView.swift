@@ -197,7 +197,10 @@ private struct FileDiff: View {
     @State private var findTick = 0
     @FocusState private var findFocused: Bool
     @State private var flash: Int?
-    @State private var expanded: [DiffLine]?
+    /// The file as it is on the head commit, once loaded, and the folded gaps the reader has opened.
+    @State private var src: [String]?
+    @State private var open: Set<Int> = []
+    @State private var shown: [DiffLine]?
     @State private var expanding = false
     @State private var expandError: String?
     @State private var target: DiffTarget?
@@ -208,10 +211,10 @@ private struct FileDiff: View {
     @AppStorage("diffSplit") private var split = false
     @State private var viewport = ViewportModel()
 
-    private var lines: [DiffLine] { expanded ?? file.lines }
+    private var lines: [DiffLine] { shown ?? file.lines }
     @State private var splitMemo = SplitMemo()
     /// Paired rows, computed once per set of lines instead of on every body pass and drag tick.
-    private var paired: (rows: [SplitRow], rowOf: [Int: Int]) { splitMemo.get(lines, key: "\(file.revision)|\(file.path)|\(lines.count)") }
+    private var paired: (rows: [SplitRow], rowOf: [Int: Int]) { splitMemo.get(lines, key: "\(file.revision)|\(file.path)|\(lines.count)|\(open.sorted())|\(src != nil)") }
     private var isMarkdown: Bool { ["md", "markdown"].contains((file.path as NSString).pathExtension.lowercased()) && !file.binary }
     private var canExpand: Bool { file.status != .deleted && !file.binary && file.lines.contains { $0.kind == .hunk } }
     private var matches: [Int] { DiffLogic.matches(lines, find: find) }
@@ -226,13 +229,35 @@ private struct FileDiff: View {
     /// In split mode several lines share a row, which is addressed by the id of its first line.
     private func scrollId(_ lineId: Int) -> Int { split ? paired.rowOf[lineId] ?? lineId : lineId }
 
+    private func recompute() { shown = expandContext(file.lines, source: src, open: open) }
+
+    /// Loads the file once; the eager load after opening a file stays silent if it fails.
+    private func ensureSource(silent: Bool = false) async -> Bool {
+        if src != nil { return true }
+        guard let ref = store.detail?.info.headRefOid, let pr = store.selected else { return false }
+        if !silent { expanding = true; expandError = nil }
+        defer { if !silent { expanding = false } }
+        do { src = splitSource(try await store.fileContent(pr, path: file.path, ref: ref)); return true }
+        catch { if !silent { expandError = "Could not load the full file: \(error.localizedDescription)" }; return false }
+    }
+
     private func toggleExpand() async {
-        if expanded != nil { expanded = nil; return }
-        guard let ref = store.detail?.info.headRefOid, let pr = store.selected else { return }
-        expanding = true; expandError = nil
-        defer { expanding = false }
-        do { expanded = expandContext(file.lines, content: try await store.api.file(pr, path: file.path, ref: ref)) }
-        catch { expandError = "Could not load the full file: \(error.localizedDescription)" }
+        if !open.isEmpty { open = []; recompute(); return }
+        guard await ensureSource() else { return }
+        open = Set(0...file.lines.filter { $0.kind == .hunk }.count)
+        recompute()
+    }
+
+    private func expandGap(_ ordinal: Int) async {
+        guard await ensureSource() else { return }
+        open.insert(ordinal)
+        recompute()
+    }
+
+    private func prepare() async {
+        open = []; src = nil
+        recompute()
+        if canExpand && file.status != .added, await ensureSource(silent: true) { recompute() }
     }
 
     private func threadPlacement() -> DiffLogic.Placement { DiffLogic.placement(lines: lines, threads: threads) }
@@ -286,7 +311,7 @@ private struct FileDiff: View {
                 if canExpand {
                     Button { Task { await toggleExpand() } } label: {
                         if expanding { ProgressView().controlSize(.small) }
-                        else { Label(expanded == nil ? "Expand all" : "Collapse", systemImage: expanded == nil ? "arrow.up.and.down.text.horizontal" : "arrow.down.right.and.arrow.up.left") }
+                        else { Label(open.isEmpty ? "Expand all" : "Collapse", systemImage: open.isEmpty ? "arrow.up.and.down.text.horizontal" : "arrow.down.right.and.arrow.up.left") }
                     }
                     .buttonStyle(.bordered).disabled(expanding).help("Show the whole file, not just the changed hunks")
                 }
@@ -322,7 +347,7 @@ private struct FileDiff: View {
                 StateView(icon: "doc", title: "No content changes", message: file.status == .renamed ? "The file was only renamed." : "Nothing to show for this file.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if preview && isMarkdown {
-                if canExpand && expanded == nil {
+                if canExpand && open.isEmpty {
                     Label("Showing only the changed sections. Use Expand all for the whole file.", systemImage: "info.circle")
                         .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -332,7 +357,8 @@ private struct FileDiff: View {
                 let placed = threadPlacement()
                 HStack(spacing: 0) {
                     NativeDiffView(lines: lines, rows: split ? paired.rows : [], split: split, path: file.path, find: find, flash: flash,
-                                   placed: placed, byLine: byLine, me: me, store: store, scroller: scroller, viewport: viewport) { target = $0 }
+                                   placed: placed, byLine: byLine, me: me, store: store, scroller: scroller, viewport: viewport,
+                                   onExpand: { ordinal in Task { await expandGap(ordinal) } }) { target = $0 }
                         .onChange(of: findTick) {
                             if matches.indices.contains(findIndex) { scroller.scrollTo(scrollId(lines[matches[findIndex]].id)) }
                         }
@@ -352,6 +378,7 @@ private struct FileDiff: View {
             }
         }
         .sheet(item: $target) { t in NewCommentSheet(path: t.path, line: t.first, endLine: t.last, side: t.side) }
+        .task(id: file.revision) { await prepare() }
     }
 }
 
@@ -441,12 +468,19 @@ struct ThreadInline: View {
     }
 }
 
-/// Fills the gaps between hunks with the unchanged lines of the file, so the whole file can be read in the diff.
-func expandContext(_ lines: [DiffLine], content: String) -> [DiffLine] {
+func splitSource(_ content: String) -> [String] {
     var src = content.components(separatedBy: "\n")
     if src.last == "" { src.removeLast() }
+    return src
+}
+
+/// Lays out the file with the unchanged gaps either shown or folded. Gaps are numbered by the hunk that follows them,
+/// and the one after the last hunk gets the next number. A folded gap leaves its hunk header marked with how many lines it hides;
+/// the one after the last hunk appears as an extra header once the file is known.
+func expandContext(_ lines: [DiffLine], source: [String]?, open: Set<Int>) -> [DiffLine] {
+    let src = source ?? []
     var out: [DiffLine] = []
-    var lastNew = 0, lastOld = 0
+    var lastNew = 0, lastOld = 0, ordinal = 0
 
     func fill(upTo newEnd: Int) {
         var n = lastNew + 1, o = lastOld + 1
@@ -459,19 +493,30 @@ func expandContext(_ lines: [DiffLine], content: String) -> [DiffLine] {
     for l in lines {
         switch l.kind {
         case .hunk:
+            var h = l
+            h.hidden = 0
             let parts = l.text.split(separator: " ")
             if parts.count > 2,
                let o = Int(parts[1].dropFirst().split(separator: ",").first ?? ""), let n = Int(parts[2].dropFirst().split(separator: ",").first ?? "") {
-                fill(upTo: n - 1)
+                if source != nil && open.contains(ordinal) { fill(upTo: n - 1) } else { h.hidden = max(n - 1 - lastNew, 0) }
                 lastOld = max(o - 1, 0); lastNew = max(n - 1, 0)
             }
-            out.append(l)
+            ordinal += 1
+            out.append(h)
         case .add: out.append(l); lastNew = l.newNo ?? lastNew
         case .del: out.append(l); lastOld = l.oldNo ?? lastOld
         case .ctx: out.append(l); lastNew = l.newNo ?? lastNew; lastOld = l.oldNo ?? lastOld
         case .meta: out.append(l)
         }
     }
-    fill(upTo: src.count)
-    return out.enumerated().map { DiffLine(id: $0.offset, kind: $0.element.kind, text: $0.element.text, oldNo: $0.element.oldNo, newNo: $0.element.newNo) }
+    if source != nil {
+        if open.contains(ordinal) { fill(upTo: src.count) }
+        else if ordinal > 0, src.count > lastNew { out.append(DiffLine(id: 0, kind: .hunk, text: "", oldNo: nil, newNo: nil, hidden: src.count - lastNew)) }
+    }
+    return out.enumerated().map { DiffLine(id: $0.offset, kind: $0.element.kind, text: $0.element.text, oldNo: $0.element.oldNo, newNo: $0.element.newNo, changed: $0.element.changed, hidden: $0.element.hidden) }
+}
+
+/// Fills every gap, so the whole file can be read in the diff.
+func expandContext(_ lines: [DiffLine], content: String) -> [DiffLine] {
+    expandContext(lines, source: splitSource(content), open: Set(0...lines.filter { $0.kind == .hunk }.count))
 }

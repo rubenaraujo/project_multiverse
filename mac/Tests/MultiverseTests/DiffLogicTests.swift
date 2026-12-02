@@ -197,4 +197,42 @@ private func thread(_ id: String, line: Int?, original: Int? = nil, side: String
         let out = expandContext([], content: "a\nb")
         #expect(out.map(\.text) == ["a", "b"] && out.map(\.newNo) == [1, 2])
     }
+
+    // MARK: Opening single gaps
+
+    private var thirty: [String] { (1...30).map { "line\($0)" } }
+
+    @Test func foldedGapsReportHowManyLinesTheyHide() {
+        let src = parseDiff(diff)[0].lines
+        let before = expandContext(src, source: nil, open: [])
+        let hunks = before.filter { $0.kind == .hunk }
+        #expect(hunks.count == 2)
+        #expect(hunks[0].hidden == 0 && hunks[1].hidden == 15)
+        #expect(before.count == src.count)
+    }
+
+    @Test func openingOneGapLeavesTheOthersFolded() {
+        let src = parseDiff(diff)[0].lines
+        let folded = expandContext(src, source: thirty, open: [])
+        let secondHidden = folded.filter { $0.kind == .hunk }[1].hidden
+        let opened = expandContext(src, source: thirty, open: [1])
+        #expect(secondHidden == 15 && opened.count == folded.count + 15)
+        #expect(opened.filter { $0.kind == .hunk && $0.hidden > 0 }.count == folded.filter { $0.kind == .hunk && $0.hidden > 0 }.count - 1)
+        #expect(opened.filter { $0.kind == .ctx && $0.newNo == 10 }.count == 1)
+    }
+
+    @Test func theLinesAfterTheLastHunkFoldIntoAHeaderOfTheirOwn() {
+        let src = parseDiff(diff)[0].lines
+        let folded = expandContext(src, source: thirty, open: [])
+        let tail = folded.last!
+        #expect(tail.kind == .hunk && tail.text.isEmpty && tail.hidden == 7)
+        let opened = expandContext(src, source: thirty, open: [2])
+        #expect(opened.last?.newNo == 30 && !opened.contains { $0.kind == .hunk && $0.text.isEmpty })
+    }
+
+    @Test func nothingIsAddedBeforeTheFileIsKnown() {
+        let src = parseDiff(diff)[0].lines
+        let out = expandContext(src, source: nil, open: [0, 1, 2])
+        #expect(!out.contains { $0.kind == .hunk && $0.text.isEmpty } && out.count == src.count)
+    }
 }

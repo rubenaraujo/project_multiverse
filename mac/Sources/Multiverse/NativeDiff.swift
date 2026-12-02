@@ -95,6 +95,10 @@ enum DiffPalette {
 func diffAttributed(_ line: DiffLine, path: String, find: String, font: NSFont) -> NSAttributedString {
     let base: NSColor = line.kind == .hunk ? DiffPalette.info : line.kind == .meta ? DiffPalette.muted : DiffPalette.text
     let out = NSMutableAttributedString()
+    if line.kind == .hunk && line.hidden > 0 {
+        let label = "↕ \(line.hidden) hidden line\(line.hidden == 1 ? "" : "s")" + (line.text.isEmpty ? "" : "   ")
+        out.append(NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: base]))
+    }
     let source = diffContent(line, path: path, find: find)
     for run in source.runs {
         var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: base]
@@ -119,6 +123,7 @@ struct NativeDiffView: NSViewRepresentable {
     let store: Store
     let scroller: DiffScroller
     let viewport: ViewportModel
+    let onExpand: (Int) -> Void
     let onComment: (DiffTarget) -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -145,6 +150,7 @@ struct NativeDiffView: NSViewRepresentable {
             }
         }
         canvas.onComment = onComment
+        canvas.onExpand = onExpand
         canvas.viewport = viewport
         scroller.handler = { [weak canvas] id, center, animated in canvas?.scrollTo(id: id, center: center, animated: animated) }
         canvas.configure(lines: lines, rows: rows, split: split, path: path, find: find, flash: flash, placed: placed, byLine: byLine)
@@ -164,6 +170,7 @@ final class DiffCanvas: NSView {
 
     var makeNote: ((DiffNote, CGFloat) -> AnyView)?
     var onComment: ((DiffTarget) -> Void)?
+    var onExpand: ((Int) -> Void)?
     var viewport: ViewportModel?
 
     private(set) var lines: [DiffLine] = []
@@ -220,6 +227,7 @@ final class DiffCanvas: NSView {
         let findChanged = find != self.find
         let structural = fileChanged || newNotes != notes
         let anchor = split != self.split && !self.lines.isEmpty ? topLineId() : nil
+        let revealed = split == self.split && path == self.path ? firstRevealed(in: lines) : nil
         if findChanged || fileChanged { textCache.removeAll() }
         if flash != self.flash { invalidate(rowsOf: [self.flash, flash]) }
         self.lines = lines; self.rows = rows; self.split = split; self.path = path; self.find = find; self.flash = flash
@@ -228,7 +236,17 @@ final class DiffCanvas: NSView {
         key = newKey; notes = newNotes
         if structural { rebuild() } else if findChanged { needsDisplay = true }
         if let anchor { scrollTo(id: anchor, center: false, animated: false); needsDisplay = true }
+        else if let revealed { scrollTo(id: revealed, center: false, animated: false) }
         setAccessibilityLabel("Diff of \(path), \(lines.count) lines")
+    }
+
+    /// When lines were inserted above the top of the screen, the first inserted line, so opening a gap shows it instead of moving the reader away.
+    private func firstRevealed(in new: [DiffLine]) -> Int? {
+        guard !lines.isEmpty, new.count > lines.count, let top = topLineId(), let topIndex = lines.firstIndex(where: { $0.id == top }) else { return nil }
+        func same(_ a: DiffLine, _ b: DiffLine) -> Bool { a.kind == b.kind && a.oldNo == b.oldNo && a.newNo == b.newNo && a.text == b.text }
+        var p = 0
+        while p < lines.count, same(lines[p], new[p]) { p += 1 }
+        return p <= topIndex && p < new.count ? new[p].id : nil
     }
 
     /// The id of the line at the top of the screen, so a change of layout can keep the reader where they were.
@@ -504,12 +522,20 @@ final class DiffCanvas: NSView {
 
     private func point(_ e: NSEvent) -> NSPoint { convert(e.locationInWindow, from: nil) }
 
+    /// The folded gap a hunk header stands for, if the row is one; gaps are numbered in order of their headers.
+    private func gapOrdinal(row: Int) -> Int? {
+        let line = split ? (rows.indices.contains(row) ? rows[row].full : nil) : (lines.indices.contains(row) ? lines[row] : nil)
+        guard let line, line.kind == .hunk, line.hidden > 0, let at = lines.firstIndex(where: { $0.id == line.id }) else { return nil }
+        return lines[..<at].filter { $0.kind == .hunk }.count
+    }
+
     private func half(atX x: CGFloat) -> String { x >= halfWidth + 1 ? "RIGHT" : "LEFT" }
 
     override func mouseMoved(with event: NSEvent) {
         let p = point(event)
         let row = layoutModel.entryIndex(atY: p.y).flatMap { layoutModel.entries[$0].note == nil ? layoutModel.entries[$0].row : nil }
         let h = split ? half(atX: p.x) : "RIGHT"
+        if let row, gapOrdinal(row: row) != nil { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
         guard row != hoverRow || h != hoverHalf else { return }
         let old = hoverRow
         hoverRow = row; hoverHalf = h
@@ -570,6 +596,7 @@ final class DiffCanvas: NSView {
             if let c = selection, let r = DiffLogic.commentRange(c) { onComment?(DiffTarget(path: path, first: r.first, last: r.last, side: r.side)) }
             return
         }
+        if let row = layoutModel.row(atY: start.y), let g = gapOrdinal(row: row) { onExpand?(g); return }
         guard let row = layoutModel.row(atY: start.y), row == hoverRow else { return }
         let plusX = split ? (half(atX: start.x) == "LEFT" ? 46 : halfWidth + 1 + 46) : visibleRect.minX + 52
         guard start.x >= plusX, start.x < plusX + 20 else { return }

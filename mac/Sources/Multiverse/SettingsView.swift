@@ -48,19 +48,46 @@ struct SettingsView: View {
         return q.isEmpty ? SettingsPane.allCases : SettingsPane.allCases.filter { $0.rawValue.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q) }
     }
 
-    var body: some View {
-        NavigationSplitView {
-            List(panes, selection: $pane) { p in
-                Label(p.rawValue, systemImage: p.icon).tag(p)
+    @AppStorage("settingsRailCollapsed") private var collapsed = false
+    @FocusState private var searchFocused: Bool
+
+    /// Icons keep their column in both states, so collapsing only hides the labels.
+    private var rail: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if collapsed {
+                RailRow(icon: "magnifyingglass", title: "Search settings", showTitle: false, selected: false, tint: Theme.muted) {
+                    withAnimation(.snappy(duration: 0.2)) { collapsed = false }
+                    searchFocused = true
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                    TextField("Search settings", text: $query).textFieldStyle(.plain).focused($searchFocused)
+                        .onSubmit { if let f = panes.first { pane = f } }
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Theme.muted).accessibilityLabel("Clear search") }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.border))
+                .padding(.bottom, 6)
             }
-            .listStyle(.sidebar)
-            .overlay { if panes.isEmpty { ContentUnavailableView.search(text: query) } }
-            .safeAreaInset(edge: .bottom) { SaveStatus().padding(Space.m).frame(maxWidth: .infinity, alignment: .leading) }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 230, max: 280)
-            .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
-            .onSubmit(of: .search) { if let f = panes.first { pane = f } }
-            .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }
-        } detail: {
+            ForEach(panes) { p in
+                RailRow(icon: p.icon, title: p.rawValue, showTitle: !collapsed, selected: pane == p) { pane = p }
+            }
+            if panes.isEmpty && !collapsed { Text("No settings match “\(query)”").font(.callout).foregroundStyle(Theme.muted).padding(10) }
+            Spacer(minLength: 0)
+            if !collapsed { SaveStatus().padding(.horizontal, 6).padding(.bottom, 4) }
+        }
+        .padding(.horizontal, 8).padding(.bottom, 8).padding(.top, 12)
+        .frame(width: collapsed ? 80 : 230)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.surface)
+        .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            rail
+            Divider().overlay(Theme.border)
             Group {
                 if !model.loaded {
                     if case .failed(let e) = model.status { VStack(spacing: 12) {
@@ -85,7 +112,8 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle(pane.rawValue)
+        .navigationTitle("Settings")
+        .background(TitlebarConfig(collapsed: collapsed) { withAnimation(.snappy(duration: 0.2)) { collapsed.toggle() } })
         .frame(minWidth: 900, idealWidth: 1020, minHeight: 600, idealHeight: 720)
         .task {
             // The window can be restored before the backend is up, so keep trying for a while.
@@ -95,6 +123,34 @@ struct SettingsView: View {
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
+    }
+}
+
+private struct RailRow: View {
+    let icon: String
+    let title: String
+    let showTitle: Bool
+    let selected: Bool
+    var tint: Color = Theme.info
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                if !showTitle { Spacer(minLength: 0) }
+                Image(systemName: icon).font(.system(size: showTitle ? 15 : 19)).frame(width: showTitle ? 22 : 28, height: 24).padding(.trailing, showTitle ? 10 : 0).foregroundStyle(selected ? Color.white : tint)
+                if showTitle { Text(title).lineLimit(1).foregroundStyle(selected ? Color.white : Theme.text) }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).padding(.vertical, showTitle ? 7 : 6).contentShape(Rectangle())
+            .background(selected ? Theme.info.opacity(0.85) : hover ? Color.white.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -540,5 +596,44 @@ private struct AboutPane: View {
         case .ready(let v): Label("Version \(v) is ready to install.", systemImage: "arrow.down.circle.fill").foregroundStyle(Theme.info)
         case .failed(let e): Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
         }
+    }
+}
+
+/// Lets the rail run under the title bar and puts the sidebar toggle beside the traffic lights, like the main window.
+private struct TitlebarConfig: NSViewRepresentable {
+    var collapsed: Bool
+    var toggle: () -> Void
+
+    final class Coordinator: NSObject {
+        var toggle: () -> Void = {}
+        var button: NSButton?
+        @objc func fire() { toggle() }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async {
+            guard let w = v.window else { return }
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
+            w.titlebarSeparatorStyle = .none
+            w.styleMask.insert(.fullSizeContentView)
+            let b = NSButton(image: NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Toggle sidebar")!, target: context.coordinator, action: #selector(Coordinator.fire))
+            b.isBordered = false
+            b.contentTintColor = .secondaryLabelColor
+            b.frame = NSRect(x: 0, y: 0, width: 34, height: 28)
+            let host = NSTitlebarAccessoryViewController()
+            host.view = b
+            host.layoutAttribute = .leading
+            w.addTitlebarAccessoryViewController(host)
+            context.coordinator.button = b
+            b.toolTip = collapsed ? "Show sidebar" : "Hide sidebar"
+        }
+        return v
+    }
+    func updateNSView(_ v: NSView, context: Context) {
+        context.coordinator.toggle = toggle
+        context.coordinator.button?.toolTip = collapsed ? "Show sidebar" : "Hide sidebar"
     }
 }

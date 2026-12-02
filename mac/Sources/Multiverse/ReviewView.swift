@@ -254,6 +254,7 @@ struct EditSheet: View {
     let comment: DraftComment
     @State private var body_ = ""
     @State private var suggestion = ""
+    @State private var blocker = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -262,16 +263,17 @@ struct EditSheet: View {
             TextEditor(text: $body_).font(.body) .editorField().frame(minHeight: 140)
             Text("Suggested code (optional)").font(.subheadline).foregroundStyle(Theme.muted)
             TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 80)
+            Toggle("Blocker (must be fixed before merging)", isOn: $blocker)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    Task { await store.edit(comment, body: body_, suggestion: suggestion); dismiss() }
+                    Task { await store.edit(comment, body: body_, suggestion: suggestion, severity: blocker ? "blocker" : "optional"); dismiss() }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(body_.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(20).frame(width: 560).background(Theme.surface)
-        .onAppear { body_ = comment.body; suggestion = comment.suggestion ?? "" }
+        .onAppear { body_ = comment.body; suggestion = comment.suggestion ?? ""; blocker = comment.severity == "blocker" }
     }
 }
 

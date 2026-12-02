@@ -143,8 +143,14 @@ struct RootView: View {
         .animation(Motion.quick, value: store.updater.readyVersion)
         .overlay(alignment: .bottom) {
             if let t = store.toast {
-                Label(t, systemImage: store.toastIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
+                HStack(spacing: 10) {
+                    Label(t, systemImage: store.toastIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").font(.callout)
+                    if store.toastSticky {
+                        Button { store.toast = nil } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
+                    }
+                }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
                     .floatingPanel(tint: store.toastIsError ? Theme.danger : Theme.accent)
                     .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)

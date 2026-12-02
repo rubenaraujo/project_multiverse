@@ -453,6 +453,17 @@ final class Store {
         }
     }
 
+    private var fileCache: [String: String] = [:]
+    /// A file at a commit never changes, so it is fetched once and reused when switching between files.
+    func fileContent(_ pr: PendingPr, path: String, ref: String) async throws -> String {
+        let key = "\(pr.id)|\(ref)|\(path)"
+        if let hit = fileCache[key] { return hit }
+        let content = try await api.file(pr, path: path, ref: ref)
+        if fileCache.count >= 40 { fileCache.removeAll() }
+        fileCache[key] = content
+        return content
+    }
+
     private func stale(_ id: String) -> Bool { Date().timeIntervalSince(detailFetchedAt[id] ?? .distantPast) > Self.freshSeconds }
 
     func prefetchTimeline(_ pr: PendingPr) {
@@ -481,10 +492,14 @@ final class Store {
     }
 
     var toastIsError = true
+    var toastSticky = false
 
-    func show(_ message: String, error: Bool = true) {
+    /// A sticky toast stays until dismissed, so a failure cannot be missed.
+    func show(_ message: String, error: Bool = true, sticky: Bool = false) {
         toastIsError = error
+        toastSticky = sticky
         toast = message
+        guard !sticky else { return }
         Task { try? await Task.sleep(for: .seconds(6)); if toast == message { toast = nil } }
     }
 }
