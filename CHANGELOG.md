@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.22.0]
+
+- Diff: a Comments button folds or shows all review threads, or only the resolved ones, and each thread has its own fold chevron.
+- Diff: comments on a whole file now show above the diff, including for files that were only renamed.
+- Diff: Find in file jumps to the next or previous match reliably and marks it.
+
 ## [1.21.0]
 
 - Timeline: click a commit to see only that commit's diff. For a group of commits, expand it to pick one, several or all of them.
