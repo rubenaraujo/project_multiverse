@@ -269,7 +269,10 @@ struct PRRow: View {
                     HStack(spacing: 6) {
                         ReviewBadge(pr: pr)
                         highlight
-                        if store.isHidden(pr) { Badge(text: "Hidden until it changes", color: Theme.muted, icon: "clock") }
+                        if store.isHidden(pr) {
+                            Badge(text: "Hidden", color: Theme.muted, icon: "clock",
+                                  help: "Marked as seen or snoozed. Returns to Needs attention when the PR changes or its snooze ends.")
+                        }
                     }
                 }
             }
