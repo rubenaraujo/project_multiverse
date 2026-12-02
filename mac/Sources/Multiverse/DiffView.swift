@@ -94,7 +94,7 @@ struct DiffView: View {
             if !parsed {
                 VStack(spacing: 10) { ProgressView(); Text("Preparing diff…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let f = current {
-                FileDiff(file: f, comments: store.draft?.comments.filter { $0.path == f.path } ?? [],
+                FileDiff(file: f, comments: store.draft?.comments.filter { $0.path == f.path && $0.status != "posted" } ?? [],
                          threads: store.detail?.threads.filter { $0.path == f.path } ?? [], me: store.detail?.me ?? "",
                          onMove: move)
                     .id(f.path)
@@ -442,6 +442,8 @@ struct ThreadInline: View {
                 if thread.isResolved { Badge(text: "Resolved", color: Theme.accent, icon: "checkmark.circle") }
                 if thread.isOutdated { Badge(text: "Outdated", color: Theme.warning) }
                 Spacer()
+                Button { store.replyingThread = thread } label: { Label(thread.isResolved ? "Open" : "Reply", systemImage: "arrowshape.turn.up.left") }
+                    .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.info)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             ForEach(Array(thread.comments.enumerated()), id: \.offset) { _, c in

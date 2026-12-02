@@ -29,6 +29,10 @@ struct PRDetailView: View {
             if store.detail != nil && !store.detailIsStale { SubmitBar() }
         }
         .background(Theme.background)
+        .sheet(item: $store.replyingThread) { t in
+            ThreadCard(thread: store.detail?.threads.first { $0.id == t.id } ?? t, me: store.detail?.me ?? "", startsComposing: !t.isResolved).environment(store).padding(20).closeDot { store.replyingThread = nil }
+                .frame(minWidth: 560, idealWidth: 640, minHeight: 240)
+        }
         .sheet(isPresented: $store.submitting) { SubmitView().closeDot { store.submitting = false }.frame(minWidth: 720, idealWidth: 760, minHeight: 600, idealHeight: 720) }
     }
 }

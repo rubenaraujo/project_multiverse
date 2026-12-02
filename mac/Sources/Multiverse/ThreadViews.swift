@@ -5,12 +5,18 @@ struct ThreadCard: View {
     @Environment(Store.self) private var store
     let thread: ReviewThread
     let me: String
+    var startsComposing = false
 
     @State private var composing = false
     @State private var draft = ""
     @State private var suggestion: ReplySuggestion?
     @State private var suggesting = false
     @State private var error: String?
+
+    init(thread: ReviewThread, me: String, startsComposing: Bool = false) {
+        self.thread = thread; self.me = me; self.startsComposing = startsComposing
+        _composing = State(initialValue: startsComposing)
+    }
 
     private var mine: Bool { thread.isMine(me: me) }
     private var newIdx: Set<Int> { Set(thread.newReplyIndices(me: me)) }
@@ -126,6 +132,9 @@ struct ThreadCard: View {
                 .buttonStyle(.bordered).disabled(suggesting || busy)
             }
             TextEditor(text: $draft).font(.body).editorField().frame(minHeight: 90).accessibilityLabel("Reply")
+            if let line = thread.line ?? thread.originalLine {
+                CommentAssist(text: $draft, suggestion: .constant(""), path: thread.path, line: line, startLine: nil, side: thread.diffSide ?? "RIGHT", suggests: false)
+            }
             if let note = suggestion?.note {
                 Label(note, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.info)
             }

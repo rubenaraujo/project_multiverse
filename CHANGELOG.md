@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.20.2]
+
+- Diff: a comment the app posted no longer shows twice (once as a draft and once as the GitHub thread).
+- Diff: threads have a Reply button that opens the full thread, where you can reply, resolve, and use Suggest, Rewrite and Check with AI.
+
 ## [1.20.1]
 
 - Diff: comments on code that is no longer in the diff (outdated threads) now show at the end of the file, not at the top.

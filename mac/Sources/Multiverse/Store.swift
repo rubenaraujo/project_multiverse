@@ -90,6 +90,8 @@ final class Store {
     var approving = false
     /// The Submit sheet: choose the verdict and post. Not a tab, because it only gathers what the tabs decided.
     var submitting = false
+    /// The thread being answered from the diff.
+    var replyingThread: ReviewThread?
     /// Where to scroll to when the diff opens from a comment, and the comment to show when going back from the diff.
     var focusLine: JumpTarget?
     var focusComment: String?
