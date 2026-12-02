@@ -196,7 +196,6 @@ struct FileDiff: View {
     @Environment(Store.self) private var store
     @State private var find = ""
     @State private var findIndex = 0
-    @State private var findTick = 0
     @FocusState private var findFocused: Bool
     @State private var flash: Int?
     /// The file as it is on the head commit, once loaded, and the folded gaps the reader has opened.
@@ -222,11 +221,22 @@ struct FileDiff: View {
     private var canExpand: Bool { file.status != .deleted && !file.binary && file.lines.contains { $0.kind == .hunk } }
     private var matches: [Int] { DiffLogic.matches(lines, find: find) }
 
-    /// Moves to the next or previous match; the scroll view reacts to `findTick`, since the field lives in the toolbar.
+    /// Moves to the next or previous match, scrolls to it and marks it.
     private func step(_ delta: Int) {
-        guard !matches.isEmpty else { return }
-        findIndex = DiffLogic.step(from: findIndex, by: delta, count: matches.count)
-        findTick += 1
+        let m = matches
+        guard !m.isEmpty else { return }
+        findIndex = DiffLogic.step(from: min(findIndex, m.count - 1), by: delta, count: m.count)
+        reveal(m[findIndex])
+    }
+
+    private func reveal(_ index: Int) {
+        guard lines.indices.contains(index) else { return }
+        let id = lines[index].id
+        flash = id
+        if !scroller.scrollTo(scrollId(id)) {
+            // The canvas can still be laying out, so try once more shortly.
+            Task { try? await Task.sleep(for: .milliseconds(120)); scroller.scrollTo(scrollId(id)) }
+        }
     }
 
     /// In split mode several lines share a row, which is addressed by the id of its first line.
@@ -265,7 +275,10 @@ struct FileDiff: View {
         preparing = false
     }
 
-    private func threadPlacement() -> DiffLogic.Placement { DiffLogic.placement(lines: lines, threads: threads) }
+    /// Comments on the whole file have no line, so they go above the diff instead of at its end.
+    private var fileThreads: [ReviewThread] { threads.filter { $0.line == nil && $0.originalLine == nil } }
+
+    private func threadPlacement() -> DiffLogic.Placement { DiffLogic.placement(lines: lines, threads: threads.filter { $0.line != nil || $0.originalLine != nil }) }
 
     private func minimapItems(byLine: [String: [DraftComment]], placed: DiffLogic.Placement) -> [DiffMinimap.Item] {
         func marked(_ l: DiffLine?) -> Bool {
@@ -293,11 +306,11 @@ struct FileDiff: View {
                 if let old = file.oldPath { Text("(renamed from \(old))").font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
                 Spacer()
                 TextField("Find in file", text: $find).textFieldStyle(.roundedBorder).frame(width: toolbarW < 620 ? 90 : 160).focused($findFocused)
-                    .onChange(of: find) { findIndex = 0 }
-                    .onSubmit { step(NSEvent.modifierFlags.contains(.shift) ? -1 : 1) }
+                    .onChange(of: find) { findIndex = 0; if let f = matches.first { reveal(f) } else { flash = nil } }
+                    .onSubmit { step(NSEvent.modifierFlags.contains(.shift) ? -1 : 1); findFocused = true }
                     .accessibilityLabel("Find in file")
                 if !find.isEmpty {
-                    Text(matches.isEmpty ? "0" : "\(findIndex + 1)/\(matches.count)").font(.caption).foregroundStyle(Theme.muted)
+                    Text(matches.isEmpty ? "0" : "\(min(findIndex, matches.count - 1) + 1)/\(matches.count)").font(.caption).foregroundStyle(Theme.muted)
                     Button { step(-1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.borderless).disabled(matches.isEmpty)
                         .help("Previous match (⇧↩ or ⇧⌘G)").accessibilityLabel("Previous match")
                     Button { step(1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.borderless).disabled(matches.isEmpty)
@@ -306,6 +319,14 @@ struct FileDiff: View {
                 if isMarkdown {
                     Toggle(isOn: $preview) { Label("Preview", systemImage: "text.alignleft") }
                         .toggleStyle(.button).help("Show the file rendered instead of as a diff")
+                }
+                if let all = store.detail?.threads, !all.isEmpty {
+                    Menu {
+                        Button("Fold all comments") { store.collapsedThreads = Set(all.map(\.id)) }
+                        Button("Fold resolved comments") { store.collapsedThreads.formUnion(all.filter(\.isResolved).map(\.id)) }
+                        Button("Show all comments") { store.collapsedThreads = [] }
+                    } label: { Image(systemName: "bubble.left.and.bubble.right") }
+                    .menuStyle(.button).buttonStyle(.bordered).menuIndicator(.hidden).fixedSize().help("Fold or show the review threads in the diff").accessibilityLabel("Fold comments")
                 }
                 Picker("Layout", selection: $split) {
                     Image(systemName: "rectangle.grid.1x2").tag(false).help("Unified")
@@ -347,6 +368,16 @@ struct FileDiff: View {
                     .padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider().overlay(Theme.border)
+            if !fileThreads.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(fileThreads) { ThreadInline(thread: $0, me: me).environment(store) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 300).fixedSize(horizontal: false, vertical: true)
+                Divider().overlay(Theme.border)
+            }
             if file.binary {
                 StateView(icon: "photo", title: "Binary file", message: "Binary changes can't be shown here. Open the PR on GitHub to see it.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -363,13 +394,9 @@ struct FileDiff: View {
                 let byLine = Dictionary(grouping: comments, by: { "\($0.side):\($0.line)" })
                 let placed = threadPlacement()
                 HStack(spacing: 0) {
-                    NativeDiffView(lines: lines, rows: split ? paired.rows : [], split: split, path: file.path, find: find, flash: flash,
+                    NativeDiffView(lines: lines, rows: split ? paired.rows : [], split: split, path: file.path, find: find, flash: flash, collapsed: store.collapsedThreads,
                                    placed: placed, byLine: byLine, me: me, store: store, scroller: scroller, viewport: viewport,
                                    onExpand: { ordinal in Task { await expandGap(ordinal) } }) { target = $0 }
-                        .onChange(of: findTick) {
-                            if matches.indices.contains(findIndex) { scroller.scrollTo(scrollId(lines[matches[findIndex]].id)) }
-                        }
-                        .onChange(of: find) { if let f = matches.first { scroller.scrollTo(scrollId(lines[f].id)) } }
                         .task(id: store.focusLine) {
                             guard let t = store.focusLine, t.path == file.path else { return }
                             // Line ids change when the whole file is loaded, so wait for that and for the view to exist.
@@ -450,15 +477,24 @@ struct ThreadInline: View {
     let thread: ReviewThread
     let me: String
     @State private var busy = false
+    private var collapsed: Bool { store.collapsedThreads.contains(thread.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
+                Button {
+                    if collapsed { store.collapsedThreads.remove(thread.id) } else { store.collapsedThreads.insert(thread.id) }
+                } label: { Image(systemName: collapsed ? "chevron.right" : "chevron.down").frame(width: 12) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.muted)
+                    .help(collapsed ? "Show this thread" : "Fold this thread").accessibilityLabel(collapsed ? "Show thread" : "Fold thread")
                 Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(Theme.muted)
                 Text(thread.line == nil && thread.originalLine != nil ? "Line \(thread.originalLine!)" : "Review thread").font(.caption).foregroundStyle(Theme.muted)
                 if !thread.isMine(me: me) { Badge(text: "Started by \(thread.starter)", color: Theme.muted, icon: "person.fill", help: "Another reviewer's thread, not yours") }
                 if thread.isResolved { Badge(text: "Resolved", color: Theme.accent, icon: "checkmark.circle") }
                 if thread.isOutdated { Badge(text: "Outdated", color: Theme.warning) }
+                if collapsed, let first = thread.comments.first {
+                    Text("\(first.author): \(first.body.replacingOccurrences(of: "\n", with: " "))").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                }
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 Button { Task { busy = true; await store.setThread(thread, resolved: !thread.isResolved); busy = false } } label: {
@@ -470,7 +506,7 @@ struct ThreadInline: View {
                     .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.info)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            ForEach(Array(thread.comments.enumerated()), id: \.offset) { _, c in
+            if !collapsed { ForEach(Array(thread.comments.enumerated()), id: \.offset) { _, c in
                 Divider().overlay(Theme.border)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -482,7 +518,7 @@ struct ThreadInline: View {
                     Text(c.body).font(.callout).textSelection(.enabled)
                 }
                 .padding(12)
-            }
+            } }
         }
         .opacity(thread.isResolved || !thread.isMine(me: me) ? 0.75 : 1)
         .frame(maxWidth: 760, alignment: .leading)

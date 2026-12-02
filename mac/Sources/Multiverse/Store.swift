@@ -96,6 +96,8 @@ final class Store {
     var replyingThread: ReviewThread?
     /// Where to scroll to when the diff opens from a comment, and the comment to show when going back from the diff.
     var focusLine: JumpTarget?
+    /// Ids of the review threads folded in the diff.
+    var collapsedThreads: Set<String> = []
     var focusComment: String?
     /// True when PRs come from more than one host, so rows say which one.
     var multiHost: Bool { Set(allPrs.compactMap(\.host)).count > 1 }

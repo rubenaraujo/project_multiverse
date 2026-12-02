@@ -120,6 +120,7 @@ struct NativeDiffView: NSViewRepresentable {
     let path: String
     let find: String
     let flash: Int?
+    let collapsed: Set<String>
     let placed: DiffLogic.Placement
     let byLine: [String: [DraftComment]]
     let me: String
@@ -156,7 +157,7 @@ struct NativeDiffView: NSViewRepresentable {
         canvas.onExpand = onExpand
         canvas.viewport = viewport
         scroller.handler = { [weak canvas] id, center, animated in canvas?.scrollTo(id: id, center: center, animated: animated) ?? false }
-        canvas.configure(lines: lines, rows: rows, split: split, path: path, find: find, flash: flash, placed: placed, byLine: byLine)
+        canvas.configure(lines: lines, rows: rows, split: split, path: path, find: find, flash: flash, collapsed: collapsed, placed: placed, byLine: byLine)
     }
 }
 
@@ -185,6 +186,7 @@ final class DiffCanvas: NSView {
     private var key = ""
     private var notes: [DiffNote] = []
     private var noteViews: [NSHostingView<AnyView>] = []
+    private var collapsed: Set<String> = []
     private var noteWidth: CGFloat = 0
     private var placed = DiffLogic.Placement(anchored: [:], loose: [])
     private var byLine: [String: [DraftComment]] = [:]
@@ -222,13 +224,14 @@ final class DiffCanvas: NSView {
 
     // MARK: Model
 
-    func configure(lines: [DiffLine], rows: [SplitRow], split: Bool, path: String, find: String, flash: Int?,
+    func configure(lines: [DiffLine], rows: [SplitRow], split: Bool, path: String, find: String, flash: Int?, collapsed: Set<String> = [],
                    placed: DiffLogic.Placement, byLine: [String: [DraftComment]]) {
         let newKey = "\(path)|\(lines.count)|\(rows.count)|\(split)"
         let newNotes = Self.notes(lines: lines, rows: rows, split: split, placed: placed, byLine: byLine)
         let fileChanged = newKey != key
         let findChanged = find != self.find
-        let structural = fileChanged || newNotes != notes
+        let structural = fileChanged || newNotes != notes || collapsed != self.collapsed
+        self.collapsed = collapsed
         let anchor = split != self.split && !self.lines.isEmpty ? topLineId() : nil
         let revealed = split == self.split && path == self.path ? firstRevealed(in: lines) : nil
         if findChanged || fileChanged { textCache.removeAll() }
