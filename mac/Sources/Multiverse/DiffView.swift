@@ -483,8 +483,21 @@ struct FileDiff: View {
                             for _ in 0..<150 where preparing || scroller.handler == nil { try? await Task.sleep(for: .milliseconds(20)) }
                             // Ids come from the canvas itself: this closure can hold an older copy of the file with other ids.
                             var found = false
+                            var triedReveal = false
                             for i in 0..<120 where !Task.isCancelled {
-                                guard let id = scroller.lineId(side: t.side, line: t.line) else { try? await Task.sleep(for: .milliseconds(25)); continue }
+                                guard let id = scroller.lineId(side: t.side, line: t.line) else {
+                                    if !triedReveal {
+                                        triedReveal = true
+                                        if src == nil { _ = await ensureSource() }
+                                        if t.side != "LEFT", let src,
+                                           let gap = DiffLogic.contextGap(for: t.line, in: file.lines, sourceCount: src.count) {
+                                            open.insert(gap)
+                                            recompute()
+                                        }
+                                    }
+                                    try? await Task.sleep(for: .milliseconds(25))
+                                    continue
+                                }
                                 found = true
                                 // Early tries can land before the canvas has a size, and the notes above the line are measured after the first layout, so keep aligning for a moment.
                                 if i < 12 || flash != id { scroller.scrollTo(id) }

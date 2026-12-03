@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.24.3]
+
+- Diff: clicking a comment in the file panel opens the folded context containing its line and jumps to it.
+
 ## [1.24.2]
 
 - Menu bar: the icon is a little smaller, to match the other menu bar icons.

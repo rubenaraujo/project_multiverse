@@ -54,6 +54,25 @@ enum DiffLogic {
 
     static func side(of l: DiffLine) -> String { l.kind == .del ? "LEFT" : "RIGHT" }
 
+    /// The folded gap containing a new-side line, if the line is in the file but not in a diff hunk.
+    static func contextGap(for line: Int, in lines: [DiffLine], sourceCount: Int) -> Int? {
+        guard line > 0, line <= sourceCount else { return nil }
+        var lastNew = 0
+        var ordinal = 0
+        for l in lines {
+            if l.kind == .hunk {
+                let parts = l.text.split(separator: " ")
+                guard parts.count > 2,
+                      let start = Int(parts[2].dropFirst().split(separator: ",").first ?? "") else { continue }
+                if line > lastNew && line < start { return ordinal }
+                ordinal += 1
+            } else if l.kind != .del, let n = l.newNo {
+                lastNew = n
+            }
+        }
+        return line > lastNew ? ordinal : nil
+    }
+
     /// The number a comment on this side of the line would use, if the line exists on that side.
     static func number(_ l: DiffLine, _ side: String) -> Int? {
         side == "LEFT" ? (l.kind == .del ? l.oldNo : nil) : (l.kind == .del ? nil : l.newNo)

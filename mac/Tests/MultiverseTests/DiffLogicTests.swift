@@ -230,6 +230,14 @@ private func thread(_ id: String, line: Int?, original: Int? = nil, side: String
         #expect(opened.last?.newNo == 30 && !opened.contains { $0.kind == .hunk && $0.text.isEmpty })
     }
 
+    @Test func contextGapFindsTheFoldedRangeForACommentLine() {
+        let src = parseDiff(diff)[0].lines
+        #expect(DiffLogic.contextGap(for: 10, in: src, sourceCount: 30) == 1)
+        #expect(DiffLogic.contextGap(for: 30, in: src, sourceCount: 30) == 2)
+        #expect(DiffLogic.contextGap(for: 22, in: src, sourceCount: 30) == nil)
+        #expect(DiffLogic.contextGap(for: 31, in: src, sourceCount: 30) == nil)
+    }
+
     @Test func nothingIsAddedBeforeTheFileIsKnown() {
         let src = parseDiff(diff)[0].lines
         let out = expandContext(src, source: nil, open: [0, 1, 2])
