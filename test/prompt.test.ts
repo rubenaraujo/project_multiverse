@@ -24,6 +24,17 @@ test("review prompt includes re-review context and truncates huge diffs", () => 
   assert.ok(big.length < 410_000);
 });
 
+test("review prompt uses sibling PR diffs as context without reviewing them", () => {
+  const prompt = buildReviewPrompt({
+    ...base,
+    relatedPullRequests: [{ repo: "acme/api", number: 42, title: "CDHX-12345 API", diff: "SIBLING_DIFF" }],
+  });
+  assert.match(prompt, /Related pull requests for feature context only/);
+  assert.match(prompt, /acme\/api#42: CDHX-12345 API/);
+  assert.match(prompt, /SIBLING_DIFF/);
+  assert.match(prompt, /review only the target PR above/);
+});
+
 test("preferences reflect language, tone, strictness, length and the comment cap", () => {
   const p = preferencesPrompt(sanitize({ language: "Portuguese", tone: "direct", strictness: "strict", length: "brief", maxComments: 5, suggestionBlocks: false, instructions: [] }));
   assert.match(p, /in Portuguese/);

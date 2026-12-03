@@ -92,10 +92,15 @@ test("config and auth expose the host, posting flag and the signed-in user", asy
 });
 
 test("settings are sanitised on save and returned with the PR lists", async () => {
-  const r = await call("PUT", "/api/settings", { pollSeconds: 5, ignoredRepos: ["Acme/Old"], tone: "rude", autoRefresh: false }, same());
+  const r = await call("PUT", "/api/settings", {
+    pollSeconds: 5, ignoredRepos: ["Acme/Old"], tone: "rude", autoRefresh: false,
+    ticketRegex: String.raw`TASK-\d+`, ticketRegexByRepo: { "Acme/Shop": String.raw`SHOP-\d+`, invalid: "[" },
+  }, same());
   assert.equal(r.status, 200);
   assert.equal(r.body.pollSeconds, 30);
   assert.deepEqual(r.body.ignoredRepos, ["acme/old"]);
+  assert.equal(r.body.ticketRegex, String.raw`TASK-\d+`);
+  assert.deepEqual(r.body.ticketRegexByRepo, { "acme/shop": String.raw`SHOP-\d+` });
   assert.ok(["friendly", "neutral", "direct"].includes(r.body.tone));
   assert.ok(Array.isArray(r.body.prs));
   assert.deepEqual((await get("/api/settings")).body.ignoredRepos, ["acme/old"]);

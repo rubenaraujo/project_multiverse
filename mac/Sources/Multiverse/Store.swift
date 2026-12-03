@@ -196,6 +196,7 @@ final class Store {
     var states: [String: PrState] = [:]
     var drafts: [String: DraftInfo] = [:]
     var queue: [PendingPr] = []
+    var reviewContexts: [String: [PendingPr]] = [:]
     var active = 0
     var parallel = 2
 

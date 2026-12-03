@@ -92,7 +92,7 @@ test("buildPayload uses start_line for ranges and requires content for REQUEST_C
   assert.throws(() => buildPayload(d, { event: "REQUEST_CHANGES" }), /needs a body/);
 });
 
-import { filterIgnored, normalize, preferencesPrompt, sanitize } from "../src/settings.js";
+import { filterIgnored, normalize, preferencesPrompt, sanitize, ticketKeyFor } from "../src/settings.js";
 import { parseRules, serializeRules, stripDisabled } from "../src/rules.js";
 import { readFileSync } from "node:fs";
 
@@ -109,6 +109,17 @@ test("settings are validated and clamped", () => {
   assert.equal(s.maxComments, 50);
   assert.deepEqual(s.instructions.map((i) => [i.text, i.enabled]), [["x", true]]);
   assert.match(preferencesPrompt({ ...s, language: "Portuguese", maxComments: 3 }), /Portuguese[\s\S]*at most 3/);
+});
+
+test("ticket keys use a repository override before the global regex", () => {
+  const settings = sanitize({
+    ticketRegex: String.raw`\b[A-Z][A-Z0-9]+-\d+\b`,
+    ticketRegexByRepo: { "Acme/Shop": String.raw`TASK-\d+`, bad: "[" },
+  });
+  assert.equal(ticketKeyFor({ repo: "acme/shop", title: "TASK-42: Update checkout" }, settings), "TASK-42");
+  assert.equal(ticketKeyFor({ repo: "acme/api", title: "Fix CDHX-12345 handling" }, settings), "CDHX-12345");
+  assert.equal(ticketKeyFor({ repo: "acme/shop", title: "CDHX-12345: Update checkout" }, settings), undefined);
+  assert.equal(sanitize({ ticketRegex: "[" }).ticketRegex, sanitize({}).ticketRegex);
 });
 
 test("rules round-trip through the structured editor and disabled rules are stripped", () => {

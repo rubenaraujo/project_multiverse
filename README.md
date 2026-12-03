@@ -81,7 +81,7 @@ Nothing touches GitHub or your data: backend tests run against a temporary data 
 
 `mac/` is a SwiftUI app (no Xcode needed, only Command Line Tools). It starts the Node backend itself and stops it on quit.
 
-- Sidebar with live pending PRs grouped by repository (multi-select, per-PR status: reviewing / queued / review ready / outdated).
+- Sidebar with live pending PRs grouped by repeated ticket key or repository (multi-select, per-PR status: reviewing / queued / review ready / outdated). Ticket groups can be reviewed with the other PR diffs as shared AI context.
 - Review one, the selected, those without a review, or all (up to "Parallel reviews" at a time, set in Settings). You can keep working on another PR meanwhile.
 - Write your own comments: "Add comment" in the Review tab, or hover a diff line and click +. They can cover a block of lines (drag over the line numbers in the diff, or fill "To line"). "Check with AI" reads the code and tells you whether what you wrote holds up (backed, partly right, or not supported); "Rewrite with AI" proposes a rewrite following your rules and style (and maybe code) that you accept with "Use this" or reject with "Keep mine". They are accepted by default, validated against the diff, and kept when the AI review is re-run.
 - Review / Walkthrough / Diff / Ask AI / Timeline as flat underlined tabs under the PR header, with count badges. Review is the default. A **Submit review** bar at the bottom of every tab shows the accepted-comments counter, "Accept all" and opens the Submit sheet (verdict, message, threads to resolve).
@@ -102,7 +102,7 @@ Nothing touches GitHub or your data: backend tests run against a temporary data 
 
 ### Settings (⌘,)
 
-Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh interval; review rules (toggle, edit, add, delete per rule or area, stored in `skill/references/review-rules.md`, switched-off rules are written as `- [ ] ...` and never sent to the model); strictness, tone, length, language, max comments and your own instructions; AI model (one for reviews and a cheaper, faster "writing tools" model for Check, Rewrite and thread replies, with a $ to $$$$ price tier per model); and whether posting is allowed. Stored in `~/.multiverse/settings.json`.
+Structured, auto-saved, no raw Markdown: ignored repos/authors and refresh interval; global and per-repository ticket title regexes; review rules (toggle, edit, add, delete per rule or area, stored in `skill/references/review-rules.md`, switched-off rules are written as `- [ ] ...` and never sent to the model); strictness, tone, length, language, max comments and your own instructions; AI model (one for reviews and a cheaper, faster "writing tools" model for Check, Rewrite and thread replies, with a $ to $$$$ price tier per model); and whether posting is allowed. Stored in `~/.multiverse/settings.json`.
 
 **Host, sources and profiles.** Nothing is tied to one company or account:
 - *Account*: pick the GitHub host (automatic, any host `gh` is signed in to, or custom). A warning shows when Copilot is signed in to a different host.

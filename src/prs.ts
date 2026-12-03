@@ -19,6 +19,8 @@ export interface PendingPr {
   host?: string;
   /** Identifies the PR across hosts; also the name of its draft. */
   key?: string;
+  /** Ticket key extracted from the title for sidebar grouping. */
+  ticketKey?: string;
   additions?: number;
   deletions?: number;
   files?: number;

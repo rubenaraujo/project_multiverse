@@ -61,6 +61,10 @@ export interface Settings {
   ignoredRepos: string[];
   /** Authors (login, lowercase) whose PRs are hidden, e.g. bots. */
   ignoredAuthors: string[];
+  /** Regex used to extract a ticket key from a PR title. */
+  ticketRegex: string;
+  /** Per-repository ticket regexes, keyed by lowercase "owner/repo". */
+  ticketRegexByRepo: Record<string, string>;
   /** Look for PRs waiting for me automatically; when off, only the refresh button looks. */
   autoRefresh: boolean;
   pollSeconds: number;
@@ -92,6 +96,8 @@ export const DEFAULTS: Settings = {
   extraHosts: [],
   ignoredRepos: [],
   ignoredAuthors: [],
+  ticketRegex: String.raw`\b[A-Z][A-Z0-9]+-\d+\b`,
+  ticketRegexByRepo: {},
   autoRefresh: true,
   pollSeconds: 120,
   parallelReviews: 2,
@@ -133,6 +139,32 @@ export const HOST = /^[a-z0-9.-]+(:\d+)?$/i;
 const ORG = /^[\w.-]+$/;
 const PATTERN = /^[\w.*?-]+\/[\w.*?-]+$/;
 const flag = (v: unknown, fallback: boolean) => (v === undefined ? fallback : v === true);
+
+function validTicketRegex(value: string): boolean {
+  if (value.length > 200) return false;
+  try { new RegExp(value, "i"); return true; } catch { return false; }
+}
+
+function sanitizeTicketRegexByRepo(input: unknown): Record<string, string> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  const overrides: Record<string, string> = {};
+  for (const [repo, raw] of Object.entries(input).slice(0, 100)) {
+    const key = repo.trim().toLowerCase();
+    if (REPO.test(key) && typeof raw === "string" && validTicketRegex(raw)) overrides[key] = raw;
+  }
+  return overrides;
+}
+
+/** Returns the first ticket key in a PR title using its repository override, if configured. */
+export function ticketKeyFor(
+  pr: { repo: string; title: string },
+  settings: Pick<Settings, "ticketRegex" | "ticketRegexByRepo">,
+): string | undefined {
+  const pattern = settings.ticketRegexByRepo[pr.repo.toLowerCase()] ?? settings.ticketRegex;
+  if (!pattern) return undefined;
+  const match = new RegExp(pattern, "i").exec(pr.title.slice(0, 1_000));
+  return match?.[0].toUpperCase();
+}
 
 function sanitizeInstructions(input: unknown): Instruction[] {
   if (!Array.isArray(input)) return [];
@@ -197,6 +229,8 @@ export function sanitize(raw: any): Settings {
     extraHosts: list(s.extraHosts, HOST).filter((h) => h !== (typeof s.host === "string" ? s.host.trim().toLowerCase() : "")),
     ignoredRepos: list(s.ignoredRepos, REPO),
     ignoredAuthors: list(s.ignoredAuthors, LOGIN),
+    ticketRegex: typeof s.ticketRegex === "string" && validTicketRegex(s.ticketRegex) ? s.ticketRegex : d.ticketRegex,
+    ticketRegexByRepo: sanitizeTicketRegexByRepo(s.ticketRegexByRepo),
     autoRefresh: s.autoRefresh !== false,
     pollSeconds: Math.min(3600, Math.max(30, Math.round(Number(s.pollSeconds)) || d.pollSeconds)),
     parallelReviews: Math.min(4, Math.max(1, Math.round(Number(s.parallelReviews)) || d.parallelReviews)),

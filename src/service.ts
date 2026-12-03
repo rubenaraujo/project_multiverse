@@ -26,10 +26,16 @@ function ciSummary(checks: { name: string; state: string }[]): string {
   return bad.length ? bad.map((c) => `${c.name}: ${c.state}`).join(", ") : "passing";
 }
 
-export function startReview(pr: PrRef, onProgress?: Progress): Promise<Draft> {
+export function startReview(pr: PrRef, onProgress?: Progress, relatedPrs: PrRef[] = []): Promise<Draft> {
   return once(prKey(pr), async () => {
     onProgress?.({ type: "status", text: "Loading PR" });
     const { info, diff, checks, threads, me } = await loadPr(pr);
+    const uniqueRelated = [...new Map(relatedPrs.filter((related) => prKey(related) !== prKey(pr))
+      .map((related) => [prKey(related), related])).values()].slice(0, 10);
+    const relatedPullRequests = await Promise.all(uniqueRelated.map(async (related) => {
+      const [relatedInfo, relatedDiff] = await Promise.all([getInfo(related), getDiff(related)]);
+      return { repo: `${related.owner}/${related.repo}`, number: related.number, title: relatedInfo.title, diff: relatedDiff };
+    }));
     const discussion = [
       ...info.comments.map((c) => `- ${c.author.login}: ${c.body}`),
       ...info.reviews.filter((r) => r.body).map((r) => `- ${r.author.login} (${r.state}): ${r.body}`),
@@ -44,7 +50,7 @@ export function startReview(pr: PrRef, onProgress?: Progress): Promise<Draft> {
       : undefined;
     const prompt = buildReviewPrompt({
       title: info.title, body: info.body, author: info.author.login, headSha: info.headRefOid,
-      ci: ciSummary(checks), discussion, diff, reReview,
+      ci: ciSummary(checks), discussion, diff, relatedPullRequests, reReview,
     });
     onProgress?.({ type: "status", text: "Reviewing" });
     const { sessionId, output } = await generateDraft(pr, info.headRefOid, prompt, onProgress);

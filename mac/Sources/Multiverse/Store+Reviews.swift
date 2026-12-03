@@ -12,8 +12,10 @@ extension Store {
     }
 
     /// Adds PRs to the review queue; at most `parallelReviews` run at once.
-    func enqueue(_ list: [PendingPr]) {
-        for pr in list where state(pr.id).phase == .idle {
+    func enqueue(_ list: [PendingPr], relatedPrs: [PendingPr]? = nil) {
+        for pr in list {
+            if let relatedPrs { reviewContexts[pr.id] = relatedPrs.filter { $0.id != pr.id } }
+            guard state(pr.id).phase == .idle else { continue }
             states[pr.id] = PrState(phase: .queued)
             queue.append(pr)
         }
@@ -33,7 +35,10 @@ extension Store {
     }
 
     func clearQueue() {
-        for pr in queue { states[pr.id] = PrState() }
+        for pr in queue {
+            states[pr.id] = PrState()
+            reviewContexts[pr.id] = nil
+        }
         queue.removeAll()
     }
 
@@ -53,11 +58,12 @@ extension Store {
 
     func perform(_ pr: PendingPr) async {
         do {
-            _ = try await api.review(pr)
+            _ = try await api.review(pr, relatedPrs: reviewContexts[pr.id] ?? [])
             await refreshDrafts()
             if selectedId == pr.id { await reload(pr) }
             if !NSApp.isActive || selectedId != pr.id { notify(pr) }
         } catch { if !state(pr.id).cancelled { show("\(pr.title): \(error.localizedDescription)") } }
+        reviewContexts[pr.id] = nil
         states[pr.id] = PrState(asking: state(pr.id).asking)
     }
 }

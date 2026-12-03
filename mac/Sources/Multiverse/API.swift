@@ -53,8 +53,13 @@ final class API: Sendable {
         return (try await request("POST", prPath(p, "commit"), body: ["sha": sha], timeout: 60) as R).diff
     }
     func timeline(_ p: PendingPr) async throws -> PrTimeline { try await request("GET", prPath(p, "timeline")) }
-    func review(_ p: PendingPr) async throws -> Draft {
-        (try await request("POST", prPath(p, "review")) as DraftResponse).draft
+    func review(_ p: PendingPr, relatedPrs: [PendingPr] = []) async throws -> Draft {
+        let related = relatedPrs.map { pr -> [String: Any] in
+            var item: [String: Any] = ["repo": pr.repo, "number": pr.number]
+            if let host = pr.host { item["host"] = host }
+            return item
+        }
+        return (try await request("POST", prPath(p, "review"), body: ["relatedPrs": related]) as DraftResponse).draft
     }
     func cancelReview(_ p: PendingPr) async throws {
         struct R: Decodable { let cancelled: Bool }

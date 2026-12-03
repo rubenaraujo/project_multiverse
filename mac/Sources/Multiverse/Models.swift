@@ -14,6 +14,7 @@ struct PendingPr: Codable, Identifiable, Hashable {
     let mine: Bool?
     var host: String? = nil
     var key: String? = nil
+    var ticketKey: String? = nil
     var additions: Int? = nil
     var deletions: Int? = nil
     var files: Int? = nil
@@ -209,6 +210,8 @@ struct SourcesPreview: Decodable {
 struct AppSettings: Codable, Equatable {
     var host = ""
     var extraHosts: [String] = []
+    var ticketRegex = #"\b[A-Z][A-Z0-9]+-\d+\b"#
+    var ticketRegexByRepo: [String: String] = [:]
     var sources = SourcesConfig()
     var profiles: [Profile] = []
     var ignoredRepos: [String] = []
@@ -226,6 +229,32 @@ struct AppSettings: Codable, Equatable {
     var suggestionBlocks = true
     var instructions: [Instruction] = []
     var allowPosting = true
+}
+
+struct SidebarPrGroup: Identifiable {
+    let id: String
+    let title: String
+    let isRepo: Bool
+    let prs: [PendingPr]
+
+    static func make(from prs: [PendingPr]) -> [SidebarPrGroup] {
+        let tickets = Dictionary(grouping: prs.compactMap { pr in pr.ticketKey.map { ($0, pr) } }, by: { $0.0 })
+            .mapValues { $0.map { $0.1 } }
+            .filter { $0.value.count > 1 }
+        let groupedIds = Set(tickets.values.flatMap { $0.map(\.id) })
+        var groups = tickets.map { key, prs in
+            SidebarPrGroup(id: "ticket:\(key)", title: key, isRepo: false, prs: prs)
+        }
+        let remaining = prs.filter { !groupedIds.contains($0.id) }
+        groups += Dictionary(grouping: remaining, by: \.repo).map { repo, prs in
+            SidebarPrGroup(id: "repo:\(repo)", title: repo, isRepo: true, prs: prs)
+        }
+        let order = Dictionary(uniqueKeysWithValues: prs.enumerated().map { ($0.element.id, $0.offset) })
+        return groups.sorted {
+            ($0.prs.compactMap { order[$0.id] }.min() ?? .max) <
+                ($1.prs.compactMap { order[$0.id] }.min() ?? .max)
+        }
+    }
 }
 
 struct RuleItem: Codable, Identifiable, Hashable {

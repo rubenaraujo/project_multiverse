@@ -15,6 +15,7 @@ const { readRuleSections, writeRuleSections } = await import("../src/rules.js");
 test("export then import round-trips settings and rules", async () => {
   await saveSettings({
     ignoredRepos: ["a/b"], tone: "direct", maxComments: 7, language: "Português",
+    ticketRegex: String.raw`TASK-\d+`, ticketRegexByRepo: { "a/b": String.raw`ABC-\d+` },
     instructions: [{ id: "1", text: "Check <unused> & dead code", enabled: false }],
   });
   const secs = await readRuleSections();
@@ -33,6 +34,8 @@ test("export then import round-trips settings and rules", async () => {
   assert.equal(s.tone, "direct");
   assert.equal(s.maxComments, 7);
   assert.equal(s.language, "Português");
+  assert.equal(s.ticketRegex, String.raw`TASK-\d+`);
+  assert.deepEqual(s.ticketRegexByRepo, { "a/b": String.raw`ABC-\d+` });
   assert.deepEqual(s.instructions.map((i) => [i.text, i.enabled]), [["Check <unused> & dead code", false]]);
   assert.equal((await readRuleSections())[0].items[0].enabled, false);
   assert.equal(await exportXml(), xml);

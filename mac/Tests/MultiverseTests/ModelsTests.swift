@@ -29,6 +29,18 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
         #expect(pr().owner == "acme" && pr().name == "shop")
     }
 
+    @Test func sidebarGroupsRepeatedTicketsAcrossReposAndLeavesSingletonsByRepo() {
+        let grouped = SidebarPrGroup.make(from: [
+            pr { $0.ticketKey = "CDHX-12345" },
+            PendingPr(repo: "acme/api", number: 8, title: "T", url: "u", author: "bob", lastCommit: nil, headSha: "abc", assignee: nil, reviewRequested: nil, reviewedBefore: false, mine: nil, ticketKey: "CDHX-12345"),
+            PendingPr(repo: "acme/shop", number: 9, title: "T", url: "u", author: "bob", lastCommit: nil, headSha: "abc", assignee: nil, reviewRequested: nil, reviewedBefore: false, mine: nil, ticketKey: "CDHX-12345"),
+            pr { $0 = PendingPr(repo: "acme/shop", number: 10, title: "Other", url: "u", author: "bob", lastCommit: nil, headSha: "abc", assignee: nil, reviewRequested: nil, reviewedBefore: false, mine: nil) },
+        ])
+        #expect(grouped.count == 2)
+        #expect(grouped[0].title == "CDHX-12345" && grouped[0].prs.count == 3 && !grouped[0].isRepo)
+        #expect(grouped[1].title == "acme/shop" && grouped[1].prs.count == 1 && grouped[1].isRepo)
+    }
+
     @Test func priorityOrdersRequestedThenRepliedThenAssignedThenRereview() {
         let requested = pr { $0 = PendingPr(repo: "a/b", number: 1, title: "", url: "", author: "", lastCommit: nil, headSha: "", assignee: true, reviewRequested: true, reviewedBefore: true, mine: nil, authorRepliedAt: "x") }
         let replied = pr { $0.authorRepliedAt = "x" }

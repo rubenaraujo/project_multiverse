@@ -49,6 +49,11 @@ final class SettingsModel {
 
     private func queueSettings() {
         settingsTask?.cancel()
+        guard validTicketRegex(settings.ticketRegex),
+              settings.ticketRegexByRepo.allSatisfy({ validTicketRegex($0.value) }) else {
+            status = .failed("Ticket grouping regex must be valid and no longer than 200 characters.")
+            return
+        }
         status = .saving
         settingsTask = Task {
             try? await Task.sleep(for: .milliseconds(600))
@@ -60,6 +65,10 @@ final class SettingsModel {
                 status = .saved
             } catch { status = .failed(error.localizedDescription) }
         }
+    }
+
+    private func validTicketRegex(_ pattern: String) -> Bool {
+        pattern.count <= 200 && (pattern.isEmpty || (try? NSRegularExpression(pattern: pattern)) != nil)
     }
 
     private func queueRules() {

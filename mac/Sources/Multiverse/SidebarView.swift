@@ -10,21 +10,20 @@ struct SidebarView: View {
     private var showAll: Bool { store.showAll }
     private var shown: [PendingPr] { store.visiblePrs }
 
-    private struct Group_ { let id: String, title: String, isRepo: Bool, prs: [PendingPr] }
+    private struct Group_ { let id: String, title: String, isRepo: Bool, isTicket: Bool, prs: [PendingPr] }
 
-    /// Grouped by repository, by how directly the PR is waiting on me, or one flat group for other sorts.
+    /// Repeated ticket keys take precedence over repository groups in the default sort.
     private var groups: [Group_] {
         switch store.sort {
         case .repo:
-            return Dictionary(grouping: shown, by: \.repo)
-                .map { Group_(id: $0.key, title: $0.key, isRepo: true, prs: $0.value) }
-                .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            return SidebarPrGroup.make(from: shown)
+                .map { Group_(id: $0.id, title: $0.title, isRepo: $0.isRepo, isTicket: !$0.isRepo, prs: $0.prs) }
         case .priority:
             let names = ["Ready to approve", "Requested of you", "Author replied", "Assigned to you", "Re-reviews", "Other"]
             return Dictionary(grouping: shown, by: \.priority).sorted { $0.key < $1.key }
-                .map { Group_(id: "p\($0.key)", title: names[min($0.key, 5)], isRepo: false, prs: $0.value) }
+                .map { Group_(id: "p\($0.key)", title: names[min($0.key, 5)], isRepo: false, isTicket: false, prs: $0.value) }
         default:
-            return shown.isEmpty ? [] : [Group_(id: "", title: "", isRepo: false, prs: shown)]
+            return shown.isEmpty ? [] : [Group_(id: "", title: "", isRepo: false, isTicket: false, prs: shown)]
         }
     }
 
@@ -68,7 +67,8 @@ struct SidebarView: View {
                                     ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
                         }
                     } header: {
-                        if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
+                        if group.isTicket { TicketHeader(ticket: group.title, prs: group.prs) }
+                        else if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
                         else if !group.title.isEmpty {
                             HStack(spacing: 6) {
                                 Text(group.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -217,6 +217,31 @@ private struct RepoHeader: View {
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Actions for \(repo)")
+        }
+    }
+}
+
+private struct TicketHeader: View {
+    @Environment(Store.self) private var store
+    let ticket: String
+    let prs: [PendingPr]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "ticket").foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Text(ticket).font(.caption.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
+            Text("\(prs.count)").font(.caption).foregroundStyle(Theme.muted)
+            Spacer()
+            Menu {
+                Button("Review all PRs for this ticket together", systemImage: "sparkles") {
+                    store.enqueue(prs, relatedPrs: prs)
+                }
+                Button("Select all PRs for this ticket", systemImage: "checklist") {
+                    store.selection = Set(prs.map(\.id))
+                }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Actions for ticket \(ticket)")
         }
     }
 }

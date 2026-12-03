@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.25.0]
+
+- Sidebar: group PRs with the same ticket key, with configurable global and per-repository title regexes. Reviews from a ticket group now include the other PR diffs as shared context.
+
 ## [1.24.3]
 
 - Diff: clicking a comment in the file panel opens the folded context containing its line and jumps to it.

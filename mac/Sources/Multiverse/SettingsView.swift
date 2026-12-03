@@ -25,7 +25,7 @@ extension SettingsPane {
     /// Words people look for, so the search box finds the pane that holds a setting.
     var keywords: String {
         switch self {
-        case .pullRequests: "dock badge notification alerts refresh auto hosts github enterprise sort drafts limit"
+        case .pullRequests: "dock badge notification alerts refresh auto hosts github enterprise sort drafts limit ticket regex grouping"
         case .sources: "requested assigned team drafts orgs query skip search"
         case .profiles: "repository per repo override"
         case .rules: "instructions checks unused code severity blocker prompt"
@@ -271,6 +271,8 @@ private struct PullRequestsPane: View {
     @State private var launchAtLogin = false
     @State private var loginItemNeedsApproval = false
     @State private var loginItemError: String?
+    @State private var ticketOverrideRepo = ""
+    @State private var ticketOverrideRegex = ""
     private let intervals = [60: "1 minute", 120: "2 minutes", 300: "5 minutes", 600: "10 minutes", 1800: "30 minutes"]
 
     private func checkAuth() async {
@@ -311,6 +313,57 @@ private struct PullRequestsPane: View {
             Group2(title: "Ignored authors", help: "Hide PRs opened by these users, for example bots like dependabot[bot].") {
                 StringListEditor(items: $model.settings.ignoredAuthors, label: "Author to ignore", placeholder: "github-login",
                                  pattern: #"^[\w.\[\]-]+$"#, formatHint: "Use a GitHub login")
+            }
+            Group2(title: "Ticket grouping", help: "PRs whose titles contain the same ticket key are grouped together, even across repositories. Repository regexes override the global regex.") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Global title regex").font(.subheadline.weight(.medium))
+                    TextField("For example: \\b[A-Z][A-Z0-9]+-\\d+\\b", text: $model.settings.ticketRegex)
+                        .fieldBox().accessibilityLabel("Global ticket title regex")
+                    if !validTicketRegex(model.settings.ticketRegex) {
+                        Text("Enter a valid regular expression (up to 200 characters).")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                    }
+                    Text("The first match is used as the ticket key. Blank disables matching globally or for that repository.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+                if model.settings.ticketRegexByRepo.isEmpty {
+                    Text("No repository overrides").font(.callout).foregroundStyle(Theme.muted)
+                } else {
+                    ForEach(model.settings.ticketRegexByRepo.keys.sorted(), id: \.self) { repo in
+                        HStack(spacing: 8) {
+                            Text(repo).font(Theme.mono).lineLimit(1).frame(width: 150, alignment: .leading)
+                            TextField("Regex override", text: Binding(
+                                get: { model.settings.ticketRegexByRepo[repo] ?? "" },
+                                set: { model.settings.ticketRegexByRepo[repo] = $0 }
+                            ))
+                            .fieldBox().accessibilityLabel("Ticket regex for \(repo)")
+                            Button { model.settings.ticketRegexByRepo[repo] = nil } label: {
+                                Image(systemName: "minus.circle")
+                            }
+                            .buttonStyle(.borderless).foregroundStyle(Theme.muted)
+                            .help("Remove override").accessibilityLabel("Remove ticket regex for \(repo)")
+                        }
+                        if let regex = model.settings.ticketRegexByRepo[repo], !validTicketRegex(regex) {
+                            Text("Enter a valid regular expression (up to 200 characters).")
+                                .font(.caption).foregroundStyle(Theme.warning)
+                        }
+                    }
+                }
+                HStack(spacing: 8) {
+                    TextField("owner/repo", text: $ticketOverrideRepo)
+                        .fieldBox().accessibilityLabel("Repository for ticket regex override")
+                    TextField("Regex override", text: $ticketOverrideRegex)
+                        .fieldBox().accessibilityLabel("Repository ticket regex")
+                    Button("Add", action: addTicketOverride)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!validTicketOverride || model.settings.ticketRegexByRepo.count >= 100)
+                }
+                if !ticketOverrideRepo.isEmpty && !validRepo(ticketOverrideRepo) {
+                    Text("Use the format owner/repo.").font(.caption).foregroundStyle(Theme.warning)
+                } else if !ticketOverrideRegex.isEmpty && !validTicketRegex(ticketOverrideRegex) {
+                    Text("Enter a valid regular expression (up to 200 characters).")
+                        .font(.caption).foregroundStyle(Theme.warning)
+                }
             }
             Group2(title: "Alerts", help: "How the app tells you that PRs are waiting for you.") {
                 Toggle("Show the number of PRs needing attention on the Dock icon", isOn: $dockBadge)
@@ -358,6 +411,27 @@ private struct PullRequestsPane: View {
             await checkAuth()
             syncLaunchAtLogin()
         }
+    }
+
+    private var validTicketOverride: Bool {
+        validRepo(ticketOverrideRepo) && validTicketRegex(ticketOverrideRegex)
+            && model.settings.ticketRegexByRepo[ticketOverrideRepo.trimmingCharacters(in: .whitespaces).lowercased()] == nil
+    }
+
+    private func validTicketRegex(_ pattern: String) -> Bool {
+        pattern.count <= 200 && (pattern.isEmpty || (try? NSRegularExpression(pattern: pattern)) != nil)
+    }
+
+    private func validRepo(_ repo: String) -> Bool {
+        repo.trimmingCharacters(in: .whitespaces).range(of: #"^[\w.-]+/[\w.-]+$"#, options: .regularExpression) != nil
+    }
+
+    private func addTicketOverride() {
+        guard validTicketOverride else { return }
+        let repo = ticketOverrideRepo.trimmingCharacters(in: .whitespaces).lowercased()
+        model.settings.ticketRegexByRepo[repo] = ticketOverrideRegex
+        ticketOverrideRepo = ""
+        ticketOverrideRegex = ""
     }
 }
 

@@ -85,6 +85,7 @@ export interface PromptInput {
   ci: string;
   discussion: string;
   diff: string;
+  relatedPullRequests?: { repo: string; number: number; title: string; diff: string }[];
   reReview?: string;
 }
 
@@ -92,6 +93,12 @@ const MAX_DIFF = 400_000;
 
 export function buildReviewPrompt(i: PromptInput): string {
   const diff = i.diff.length > MAX_DIFF ? `${i.diff.slice(0, MAX_DIFF)}\n[diff truncated at ${MAX_DIFF} characters]` : i.diff;
+  let relatedBudget = 180_000;
+  const related = (i.relatedPullRequests ?? []).map((pr) => {
+    const relatedDiff = pr.diff.slice(0, Math.min(60_000, relatedBudget));
+    relatedBudget -= relatedDiff.length;
+    return `### ${pr.repo}#${pr.number}: ${pr.title}\n\`\`\`diff\n${relatedDiff}${relatedDiff.length < pr.diff.length ? "\n[related diff truncated]" : ""}\n\`\`\``;
+  }).join("\n\n");
   return `Review this pull request and return the draft comments.
 
 Title: ${i.title}
@@ -104,6 +111,7 @@ ${i.body || "(empty)"}
 
 Existing discussion (do not repeat):
 ${i.discussion || "(none)"}
+${related ? `\nRelated pull requests for feature context only. Do not propose comments for these PRs; review only the target PR above.\n${related}\n` : ""}
 ${i.reReview ? `\nRe-review context:\n${i.reReview}\n` : ""}
 Diff:
 ${diff}`;

@@ -10,7 +10,7 @@ import { applyHost, listHosts } from "./hosts.js";
 import { submit, type ReviewEvent } from "./submit.js";
 import { cancelReview, copilotAuth, copilotLogout, listModels, stopAi } from "./ai.js";
 import { exportXml, importXml } from "./transfer.js";
-import { filterIgnored, loadSettings, sanitizeSources, saveSettings } from "./settings.js";
+import { filterIgnored, loadSettings, sanitizeSources, saveSettings, ticketKeyFor } from "./settings.js";
 import { loadTimeline } from "./timeline.js";
 
 const clients = new Set<ServerResponse>();
@@ -28,9 +28,10 @@ function broadcast(event: string, data: unknown) {
 
 async function applyFilter() {
   const settings = await loadSettings();
-  const next = filterIgnored(allPending, settings);
+  const withTicketKeys = (prs: PendingPr[]) => prs.map((pr) => ({ ...pr, ticketKey: ticketKeyFor(pr, settings) }));
+  const next = withTicketKeys(filterIgnored(allPending, settings));
   const waiting = new Set(allPending.map((p) => p.key));
-  const rest = filterIgnored(allOthers.filter((p) => !waiting.has(p.key)), settings);
+  const rest = withTicketKeys(filterIgnored(allOthers.filter((p) => !waiting.has(p.key)), settings));
   if (JSON.stringify([next, rest]) !== JSON.stringify([pending, others])) {
     pending = next;
     others = rest;
@@ -234,7 +235,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 
   if (sub === "review" && method === "POST") {
-    const draft = await startReview(pr, progress);
+    const body = await readBody(req);
+    const relatedPrs: PrRef[] = Array.isArray(body.relatedPrs) ? body.relatedPrs.slice(0, 10).flatMap((item: any) => {
+      if (!item || typeof item.repo !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(item.repo) ||
+          !Number.isSafeInteger(item.number) || item.number < 1) return [];
+      const [owner, repo] = item.repo.split("/");
+      const host = typeof item.host === "string" && HOST_PARAM.test(item.host) ? item.host.toLowerCase() : undefined;
+      return [{ owner, repo, number: item.number, host }];
+    }) : [];
+    const draft = await startReview(pr, progress, relatedPrs);
     broadcast("draft", { key });
     return json(res, 200, { draft });
   }

@@ -60,6 +60,10 @@ export async function exportXml(): Promise<string> {
       settings: {
         ignoredRepos: { repo: s.ignoredRepos },
         ignoredAuthors: { author: s.ignoredAuthors },
+        ticketRegex: s.ticketRegex,
+        ticketRegexByRepo: {
+          override: Object.entries(s.ticketRegexByRepo).map(([repo, regex]) => ({ "@_repo": repo, "#text": regex })),
+        },
         autoRefresh: s.autoRefresh,
         pollSeconds: s.pollSeconds,
         parallelReviews: s.parallelReviews,
@@ -147,6 +151,9 @@ export async function importXml(xml: string): Promise<ImportResult> {
     ...current,
     ignoredRepos: asArray(s.ignoredRepos?.repo).map(text),
     ignoredAuthors: asArray(s.ignoredAuthors?.author).map(text),
+    ticketRegex: s.ticketRegex === undefined ? current.ticketRegex : text(s.ticketRegex),
+    ticketRegexByRepo: s.ticketRegexByRepo === undefined ? current.ticketRegexByRepo :
+      Object.fromEntries(asArray(s.ticketRegexByRepo.override).map((entry: any) => [String(entry["@_repo"] ?? ""), text(entry)])),
     autoRefresh: s.autoRefresh === undefined ? true : String(s.autoRefresh) !== "false",
     pollSeconds: num(s.pollSeconds),
     parallelReviews: num(s.parallelReviews),
