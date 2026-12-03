@@ -2,7 +2,15 @@
 
 <h1 align="center">Multiverse</h1>
 
-Local app that wraps the code-review skill: live pending PRs, AI-drafted comments, a guided walkthrough of each PR, follow-up questions, diff view, a timeline, review submission, and editing of the review rules. Backend in Node/TypeScript using the GitHub Copilot SDK; native macOS SwiftUI app on top (`mac/`).
+<p align="center"><strong>Understand the change. Make the call.</strong></p>
+
+Multiverse is a native macOS workspace for GitHub pull-request reviews. It brings your review queue, diffs, conversations and history together—and uses AI to help you understand changes and draft useful feedback, while you stay in control of what gets sent.
+
+- **Get oriented faster.** Ask AI to walk through a change step by step, with claims checked against the code, or ask follow-up questions with the PR context in view.
+- **Keep the review yours.** Review, edit, accept or drop suggested comments. Check your own comments against the code, and submit only when you’re ready.
+- **Keep the whole review in reach.** See what needs attention, inspect diffs and CI, follow review threads, and tune rules for your repositories.
+
+Built with a Node/TypeScript backend and a native SwiftUI app. Requires GitHub CLI and GitHub Copilot.
 
 ## Install (macOS app)
 
