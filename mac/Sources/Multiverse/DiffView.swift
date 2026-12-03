@@ -517,7 +517,7 @@ struct FileDiff: View {
                 }
             }
         }
-        .sheet(item: $target) { t in NewCommentSheet(path: t.path, line: t.first, endLine: t.last, side: t.side) }
+        .sheet(item: $target) { t in NewCommentSheet(path: t.path, line: t.first, endLine: t.last, side: t.side, general: false) }
         .task(id: file.revision) { await prepare() }
     }
 }

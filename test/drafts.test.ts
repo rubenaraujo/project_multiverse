@@ -66,6 +66,15 @@ test("manual comments: unknown file is rejected as not in the diff", () => {
   assert.throws(() => d.deleteManualComment(draft, "missing"), /Unknown comment/);
 });
 
+test("manual PR-wide comments need no file or line and are accepted", () => {
+  const draft = d.emptyDraft("k#3", "h");
+  const c = d.addManualComment(draft, { scope: "general", body: "Overall, this looks good." }, DIFF);
+  assert.equal(c.scope, "general");
+  assert.equal(c.body, "Overall, this looks good.");
+  assert.equal(c.status, "accepted");
+  assert.equal(c.invalid, undefined);
+});
+
 test("discardAiReview keeps manual comments only and deletes empty drafts", async () => {
   const draft = d.toDraft("acme/discard#1", "h", "sess", out(), DIFF);
   d.addManualComment(draft, { path: "src/a.py", line: 2, side: "RIGHT", body: "mine" } as any, DIFF);

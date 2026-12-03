@@ -228,7 +228,7 @@ private struct WalkComposer: View {
                 .padding(6).background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: Radius.s))
             if anchors.indices.contains(anchor) {
                 let c = anchors[anchor]
-                CommentAssist(text: $text, suggestion: .constant(""), path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT", suggests: false)
+                CommentAssist(text: $text, suggestion: .constant(""), path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT", general: false, suggests: false)
             }
             HStack {
                 if anchors.count > 1 {

@@ -73,7 +73,7 @@ export async function addComment(pr: PrRef, input: NewComment): Promise<Draft> {
   const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
   return withDraftLock(key, async () => {
     const existing = await loadDraft(key);
-    if (existing && existing.headSha !== info.headRefOid) {
+    if (existing && existing.headSha !== info.headRefOid && input.scope !== "general") {
       throw new Error("The PR changed since the review. Re-run the review before adding comments.");
     }
     const draft = existing ?? emptyDraft(key, info.headRefOid);
@@ -116,8 +116,9 @@ export function askQuestion(pr: PrRef, question: string, commentId?: string, onP
 }
 
 export interface PolishInput {
-  path: string;
-  line: number;
+  path?: string;
+  line?: number;
+  scope?: "inline" | "general";
   startLine?: number | null;
   side?: "LEFT" | "RIGHT";
   body: string;
@@ -127,21 +128,28 @@ export interface PolishInput {
 async function commentPrompt(pr: PrRef, input: PolishInput) {
   const body = String(input.body ?? "").trim();
   if (!body) throw new Error("Write a comment first");
+  const general = input.scope === "general";
+  const path = String(input.path ?? "").trim();
+  const line = Number(input.line ?? 0);
+  if (!general && (!path || !Number.isInteger(line) || line < 1)) throw new Error("A file and a line are required");
   const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
-  const first = input.startLine && input.startLine < input.line ? input.startLine : input.line;
-  const section = fileDiff(diff, input.path);
+  const first = !general && input.startLine && input.startLine < line ? input.startLine : line;
+  const section = general ? diff : fileDiff(diff, path);
+  const location = general
+    ? "Scope: general comment on the whole PR; it is not attached to a file or line."
+    : `File: ${path}
+Selected lines: ${first === line ? line : `${first}-${line}`} (${input.side === "LEFT" ? "old file" : "new file"})`;
   const prompt = `PR: ${info.title}
-File: ${input.path}
-Selected lines: ${first === input.line ? input.line : `${first}-${input.line}`} (${input.side === "LEFT" ? "old file" : "new file"})
+${location}
 
-Diff of this file:
+${general ? "PR diff" : "Diff of this file"}:
 \`\`\`diff
-${section.slice(0, 60_000) || "(file not in the diff)"}
+${section.slice(0, 60_000) || (general ? "(empty diff)" : "(file not in the diff)")}
 \`\`\`
 
 The reviewer's comment:
 ${body}
-${input.side !== "LEFT" && input.suggestion?.trim() ? `\nTheir suggested replacement for the selected lines:\n${input.suggestion}` : ""}`;
+${!general && input.side !== "LEFT" && input.suggestion?.trim() ? `\nTheir suggested replacement for the selected lines:\n${input.suggestion}` : ""}`;
   return { prompt, headSha: info.headRefOid };
 }
 
@@ -150,7 +158,7 @@ export async function polish(pr: PrRef, input: PolishInput) {
   const { prompt, headSha } = await commentPrompt(pr, input);
   const out = await polishComment(pr, headSha, prompt);
   // A suggestion replaces lines that stay in the file, so it makes no sense on removed (old-side) lines.
-  return input.side === "LEFT" ? { ...out, suggestion: null } : out;
+  return input.scope === "general" || input.side === "LEFT" ? { ...out, suggestion: null } : out;
 }
 
 /** Checks the user's comment against the real code before they post it. */

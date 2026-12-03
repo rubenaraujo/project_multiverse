@@ -40,7 +40,7 @@ struct ReviewView: View {
                     Spacer()
                     Button { adding = true } label: { Label("Add comment", systemImage: "plus.bubble") }
                         .buttonStyle(.bordered).disabled(store.detail == nil)
-                        .help("Leave your own comment on a file and line")
+                        .help("Add a general PR comment or an inline comment")
                 }
                 .padding(.horizontal, Space.l)
                 if let d = store.draft {
@@ -66,7 +66,8 @@ struct ReviewView: View {
                     if byFile {
                         let groups = Dictionary(grouping: filtered, by: { $0.comment.path }).sorted { $0.key < $1.key }
                         ForEach(groups, id: \.key) { path, items in
-                            Text(path).font(Theme.mono).foregroundStyle(Theme.muted).padding(.top, 6)
+                            Text(path.isEmpty ? "PR-wide comments" : path)
+                                .font(path.isEmpty ? .callout : Theme.mono).foregroundStyle(Theme.muted).padding(.top, 6)
                             ForEach(items, id: \.comment.id) { it in
                                 CommentCard(index: it.index, comment: it.comment, onEdit: { editing = it.comment }, onAsk: { asking = it.comment })
                                 .animation(.snappy(duration: 0.2), value: it.comment.status)
@@ -128,7 +129,7 @@ struct ReviewView: View {
         .onAppear { if let c = store.focusComment { Task { try? await Task.sleep(for: .milliseconds(150)); animate { proxy.scrollTo(c, anchor: .center) } } } }
         .sheet(item: $editing) { c in EditSheet(comment: c) }
         .sheet(item: $asking) { c in AskSheet(comment: c) }
-        .sheet(isPresented: $adding) { NewCommentSheet(path: store.diffFile ?? "", line: nil, side: "RIGHT") }
+        .sheet(isPresented: $adding) { NewCommentSheet(path: store.diffFile ?? "", line: nil, side: "RIGHT", general: true) }
         }
     }
 }
@@ -203,19 +204,25 @@ struct CommentCard: View {
                     Text("\(index).").font(.headline).foregroundStyle(Theme.muted)
                     Text(comment.title).font(.headline).strikethrough(dropped)
                     Spacer()
-                    Badge(text: comment.severity == "blocker" ? "Blocker" : "Optional",
-                          color: comment.severity == "blocker" ? Theme.danger : Theme.info,
-                          icon: comment.severity == "blocker" ? "exclamationmark.octagon" : "lightbulb")
+                    if comment.scope != "general" {
+                        Badge(text: comment.severity == "blocker" ? "Blocker" : "Optional",
+                              color: comment.severity == "blocker" ? Theme.danger : Theme.info,
+                              icon: comment.severity == "blocker" ? "exclamationmark.octagon" : "lightbulb")
+                    }
                     if posted { Badge(text: "Posted", color: Theme.info, icon: "paperplane.fill") }
                     if comment.manual == true { Badge(text: "Yours", color: Theme.accent, icon: "person.fill") }
                     else if comment.edited { Badge(text: "Edited", color: Theme.muted) }
                 }
-                Button {
-                    store.diffFile = comment.path; store.focusLine = JumpTarget(path: comment.path, side: comment.side, line: comment.line); store.tab = .diff
-                } label: {
-                    Label("\(comment.path):\(comment.line)", systemImage: "doc.text").font(Theme.mono)
+                if comment.scope == "general" {
+                    Label("General PR comment", systemImage: "bubble.left").foregroundStyle(Theme.muted)
+                } else {
+                    Button {
+                        store.diffFile = comment.path; store.focusLine = JumpTarget(path: comment.path, side: comment.side, line: comment.line); store.tab = .diff
+                    } label: {
+                        Label("\(comment.path):\(comment.line)", systemImage: "doc.text").font(Theme.mono)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
                 }
-                .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
                 if let inv = comment.invalid {
                     Label("\(inv). It will go in the review body.", systemImage: "info.circle").font(.caption).foregroundStyle(Theme.warning)
                 }
@@ -248,7 +255,8 @@ struct CommentCard: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.info, lineWidth: store.focusComment == comment.id ? 3 : 0))
         .overlay(alignment: .topTrailing) {
             if store.focusComment == comment.id {
-                Text("j/k move · a accept · d drop · o diff").font(.caption).foregroundStyle(Theme.info)
+                Text(comment.scope == "general" ? "j/k move · a accept · d drop" : "j/k move · a accept · d drop · o diff")
+                    .font(.caption).foregroundStyle(Theme.info)
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.surface, in: Capsule()).padding(8)
             }
         }
@@ -273,14 +281,20 @@ struct EditSheet: View {
             Text("Edit comment").font(.title3.weight(.semibold))
             Text("Comment").font(.subheadline).foregroundStyle(Theme.muted)
             TextEditor(text: $body_).font(.body) .editorField().frame(minHeight: 140)
-            Text("Suggested code (optional)").font(.subheadline).foregroundStyle(Theme.muted)
-            TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 80)
-            Toggle("Blocker (must be fixed before merging)", isOn: $blocker)
+            if comment.scope != "general" {
+                Text("Suggested code (optional)").font(.subheadline).foregroundStyle(Theme.muted)
+                TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 80)
+                Toggle("Blocker (must be fixed before merging)", isOn: $blocker)
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    Task { await store.edit(comment, body: body_, suggestion: suggestion, severity: blocker ? "blocker" : "optional"); dismiss() }
+                    Task {
+                        await store.edit(comment, body: body_, suggestion: comment.scope == "general" ? "" : suggestion,
+                                         severity: comment.scope == "general" ? "optional" : blocker ? "blocker" : "optional")
+                        dismiss()
+                    }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(body_.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -350,7 +364,7 @@ struct QuestionField: View {
     }
 }
 
-/// Write your own comment on one line or a block of lines. Opened from the Review tab or from the diff (prefilled).
+/// Write a general PR comment or an inline comment. Opened from the Review tab or from the diff (prefilled).
 struct NewCommentSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -358,6 +372,7 @@ struct NewCommentSheet: View {
     @State var line: Int?
     @State var endLine: Int?
     @State var side: String
+    @State var general: Bool
     @State private var text = ""
     @State private var suggestion = ""
     @State private var blocker = false
@@ -370,56 +385,70 @@ struct NewCommentSheet: View {
     private var last: Int { endLine ?? line ?? 0 }
     private var rangeOK: Bool { endLine == nil || (line ?? 0) <= (endLine ?? 0) }
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var valid: Bool { !path.isEmpty && (line ?? 0) > 0 && rangeOK && hasText }
+    private var valid: Bool { hasText && (general || !path.isEmpty && (line ?? 0) > 0 && rangeOK) }
     private var startForServer: Int? { endLine == nil ? nil : line }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Add comment").font(.title3.weight(.semibold))
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("File").font(.subheadline).foregroundStyle(Theme.muted)
-                    Picker("File", selection: $path) {
-                        if !path.isEmpty && !files.contains(path) { Text(path).tag(path) }
-                        Text("Choose a file").tag("")
-                        ForEach(files, id: \.self) { Text($0).tag($0) }
-                    }.labelsHidden()
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("From line").font(.subheadline).foregroundStyle(Theme.muted)
-                    TextField("Line", value: $line, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 80)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("To line (block)").font(.subheadline).foregroundStyle(Theme.muted)
-                    TextField("Optional", value: $endLine, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 90)
-                }
+            Text(general ? "Add PR comment" : "Add inline comment").font(.title3.weight(.semibold))
+            Picker("Comment type", selection: $general) {
+                Text("PR-wide").tag(true)
+                Text("Inline").tag(false)
             }
-            if !rangeOK { Label("The first line must be before the last line.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.danger) }
-            else { Text("Lines refer to the file after the PR. To comment on removed lines, select them in the Diff tab.").font(.caption).foregroundStyle(Theme.muted) }
+            .pickerStyle(.segmented).labelsHidden()
+            if general {
+                Label("This comment applies to the whole PR and will be included in the review when submitted.", systemImage: "bubble.left")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            } else {
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("File").font(.subheadline).foregroundStyle(Theme.muted)
+                        Picker("File", selection: $path) {
+                            if !path.isEmpty && !files.contains(path) { Text(path).tag(path) }
+                            Text("Choose a file").tag("")
+                            ForEach(files, id: \.self) { Text($0).tag($0) }
+                        }.labelsHidden()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("From line").font(.subheadline).foregroundStyle(Theme.muted)
+                        TextField("Line", value: $line, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 80)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("To line (block)").font(.subheadline).foregroundStyle(Theme.muted)
+                        TextField("Optional", value: $endLine, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 90)
+                    }
+                }
+                if !rangeOK { Label("The first line must be before the last line.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.danger) }
+                else { Text("Lines refer to the file after the PR. To comment on removed lines, select them in the Diff tab.").font(.caption).foregroundStyle(Theme.muted) }
+            }
 
             Text("Comment").font(.subheadline).foregroundStyle(Theme.muted)
             TextEditor(text: $text).font(.body) .editorField().frame(minHeight: 120)
                 .accessibilityLabel("Comment")
-            if side == "LEFT" {
-                Label("You are commenting on removed lines, so there is nothing to replace: code suggestions are off.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(Theme.muted)
-            } else {
-                Text("Suggested code (optional): replaces the selected line\(endLine == nil ? "" : "s")").font(.subheadline).foregroundStyle(Theme.muted)
-                TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 70)
-                    .accessibilityLabel("Suggested code")
+            if !general {
+                if side == "LEFT" {
+                    Label("You are commenting on removed lines, so there is nothing to replace: code suggestions are off.", systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                } else {
+                    Text("Suggested code (optional): replaces the selected line\(endLine == nil ? "" : "s")").font(.subheadline).foregroundStyle(Theme.muted)
+                    TextEditor(text: $suggestion).font(Theme.mono) .editorField().frame(minHeight: 70)
+                        .accessibilityLabel("Suggested code")
+                }
             }
-            CommentAssist(text: $text, suggestion: $suggestion, path: path, line: last, startLine: startForServer, side: side)
-            Toggle("Blocker (must be fixed before merging)", isOn: $blocker)
+            CommentAssist(text: $text, suggestion: $suggestion, path: path, line: last, startLine: startForServer, side: side,
+                          general: general, suggests: !general)
+            if !general { Toggle("Blocker (must be fixed before merging)", isOn: $blocker) }
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Theme.danger) }
             HStack {
                 Text("Comments you add are accepted by default.").font(.caption).foregroundStyle(Theme.muted)
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
-                Button("Add comment") {
+                Button(general ? "Add PR comment" : "Add comment") {
                     saving = true
                     Task {
                         error = await store.addComment(path: path, line: last, startLine: startForServer, side: side, body: text,
-                                                       suggestion: side == "LEFT" ? "" : suggestion, severity: blocker ? "blocker" : "optional")
+                                                       suggestion: general || side == "LEFT" ? "" : suggestion, severity: blocker ? "blocker" : "optional",
+                                                       general: general)
                         saving = false
                         if error == nil { dismiss() }
                     }

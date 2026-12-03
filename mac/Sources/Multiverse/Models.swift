@@ -110,6 +110,7 @@ struct DraftComment: Codable, Identifiable, Hashable {
     var title: String
     var path: String
     var line: Int
+    var scope: String?
     var startLine: Int?
     var side: String
     var severity: String

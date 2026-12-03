@@ -9,6 +9,7 @@ struct CommentAssist: View {
     let line: Int
     let startLine: Int?
     let side: String
+    let general: Bool
     var enabled = true
     var suggests = true
 
@@ -19,7 +20,7 @@ struct CommentAssist: View {
     @State private var error: String?
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var ready: Bool { enabled && hasText && line > 0 && !path.isEmpty && !checking && !rewriting }
+    private var ready: Bool { enabled && hasText && (general || line > 0 && !path.isEmpty) && !checking && !rewriting }
     private var sugg: String { side == "LEFT" ? "" : suggestion }
 
     var body: some View {
@@ -43,6 +44,7 @@ struct CommentAssist: View {
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.danger) }
         }
         .onChange(of: text) { _, _ in verdict = nil }
+        .onChange(of: general) { _, _ in verdict = nil; proposal = nil; error = nil }
     }
 
     private func color(_ v: String) -> Color { v == "sound" ? Theme.accent : v == "partly" ? Theme.warning : Theme.danger }
@@ -86,14 +88,14 @@ struct CommentAssist: View {
     private func check() async {
         checking = true; error = nil; verdict = nil
         defer { checking = false }
-        do { verdict = try await store.validate(path: path, line: line, startLine: startLine, side: side, body: text, suggestion: sugg) }
+        do { verdict = try await store.validate(path: path, line: line, startLine: startLine, side: side, body: text, suggestion: sugg, general: general) }
         catch { self.error = error.localizedDescription }
     }
 
     private func rewrite() async {
         rewriting = true; error = nil; proposal = nil
         defer { rewriting = false }
-        do { proposal = try await store.polish(path: path, line: line, startLine: startLine, side: side, body: text, suggestion: sugg) }
+        do { proposal = try await store.polish(path: path, line: line, startLine: startLine, side: side, body: text, suggestion: sugg, general: general) }
         catch { self.error = error.localizedDescription }
     }
 }

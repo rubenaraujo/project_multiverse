@@ -66,6 +66,23 @@ test("live submit posts one review with accepted comments and freezes them", asy
   assert.ok(saved?.submittedAt);
 });
 
+test("general PR comments are included in the review body and do not depend on the draft head", async () => {
+  await sb.routes([{ match: "headRefOid", stdout: "newhead\n" }, { match: "--method POST", stdout: "{}" }]);
+  const d = emptyDraft(KEY, "oldhead");
+  d.comments.push({
+    id: "general", title: "Overall", path: "", line: 0, scope: "general", side: "RIGHT", severity: "optional",
+    body: "Overall, this looks good.", status: "accepted", edited: false,
+  });
+
+  const r = await submit(pr, d, { event: "COMMENT", body: "Thanks for the change." });
+  assert.equal(r.payload.commit_id, "newhead");
+  assert.equal(r.payload.body, "Thanks for the change.\n\nOverall, this looks good.");
+  assert.deepEqual(r.payload.comments, []);
+  const sent = JSON.parse((await sb.calls()).find((c) => c.args.includes("--method"))!.input!);
+  assert.equal(sent.body, r.payload.body);
+  assert.deepEqual(d.comments.map((c) => c.status), ["posted"]);
+});
+
 test("a second submit does not resend posted comments", async () => {
   const d = draft();
   await submit(pr, d, { event: "COMMENT", body: "first" });

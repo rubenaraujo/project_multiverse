@@ -30,7 +30,7 @@ extension Store {
         case "a" where reviewing: decideFocused("accepted")
         case "d" where reviewing: decideFocused("dropped")
         case "o" where reviewing:
-            guard let c = draft?.comments.first(where: { $0.id == focusComment }) else { return false }
+            guard let c = draft?.comments.first(where: { $0.id == focusComment }), c.scope != "general" else { return false }
             diffFile = c.path; focusLine = JumpTarget(path: c.path, side: c.side, line: c.line); tab = .diff
         default: return false
         }

@@ -12,6 +12,7 @@ export interface DraftComment {
   title: string;
   path: string;
   line: number;
+  scope?: "inline" | "general";
   startLine?: number;
   side: "LEFT" | "RIGHT";
   severity: "blocker" | "optional";
@@ -147,8 +148,9 @@ export async function listDrafts(): Promise<DraftInfo[]> {
 }
 
 export interface NewComment {
-  path: string;
-  line: number;
+  path?: string;
+  line?: number;
+  scope?: "inline" | "general";
   /** First line of a multi-line range; omit for a single line. */
   startLine?: number | null;
   side?: "LEFT" | "RIGHT";
@@ -174,20 +176,26 @@ export function addManualComment(d: Draft, input: NewComment, diff: string): Dra
   const body = String(input.body ?? "").trim();
   const path = String(input.path ?? "").trim();
   const line = Number(input.line);
+  const general = input.scope === "general";
   if (!body) throw new Error("Comment text is required");
-  if (!path || !Number.isInteger(line) || line < 1) throw new Error("A file and a line are required");
+  if (!general && (!path || !Number.isInteger(line) || line < 1)) throw new Error("A file and a line are required");
   const start = input.startLine == null ? undefined : Number(input.startLine);
-  if (start !== undefined && (!Number.isInteger(start) || start < 1 || start > line)) {
+  if (!general && start !== undefined && (!Number.isInteger(start) || start < 1 || start > line)) {
     throw new Error("The first line of the range must be at or before the last line");
   }
   const c: DraftComment = {
-    id: randomUUID(), title: input.title?.trim() || body.split("\n")[0].slice(0, 80), path, line,
-    ...(start !== undefined && start !== line ? { startLine: start } : {}),
-    side: input.side === "LEFT" ? "LEFT" : "RIGHT", severity: input.severity === "blocker" ? "blocker" : "optional",
-    body, suggestion: input.side === "LEFT" ? undefined : input.suggestion?.trim() || undefined, status: "accepted", edited: false, manual: true,
+    id: randomUUID(), title: input.title?.trim() || body.split("\n")[0].slice(0, 80),
+    path: general ? "" : path, line: general ? 0 : line,
+    ...(general ? { scope: "general" as const } : start !== undefined && start !== line ? { startLine: start } : {}),
+    side: general || input.side !== "LEFT" ? "RIGHT" : "LEFT",
+    severity: !general && input.severity === "blocker" ? "blocker" : "optional",
+    body, suggestion: general || input.side === "LEFT" ? undefined : input.suggestion?.trim() || undefined,
+    status: "accepted", edited: false, manual: true,
   };
-  const invalid = checkInline(indexDiff(diff), c);
-  if (invalid) c.invalid = invalid;
+  if (!general) {
+    const invalid = checkInline(indexDiff(diff), c);
+    if (invalid) c.invalid = invalid;
+  }
   d.comments.push(c);
   return c;
 }

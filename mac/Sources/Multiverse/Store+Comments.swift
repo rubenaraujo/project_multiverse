@@ -26,28 +26,50 @@ extension Store {
     }
 
     /// Returns an error message to show in the sheet, or nil on success.
-    func addComment(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String, severity: String) async -> String? {
+    func addComment(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String, severity: String, general: Bool = false) async -> String? {
         guard let pr = selected else { return "No PR selected" }
         do {
-            let d = try await api.addComment(pr, ["path": path, "line": line, "startLine": startLine as Any, "side": side, "body": body,
-                                                  "suggestion": suggestion, "severity": severity])
+            var input: [String: Any] = ["scope": general ? "general" : "inline", "body": body]
+            if !general {
+                input["path"] = path
+                input["line"] = line
+                input["startLine"] = startLine as Any
+                input["side"] = side
+                input["suggestion"] = suggestion
+                input["severity"] = severity
+            }
+            let d = try await api.addComment(pr, input)
             apply(d, to: pr.id)
             return nil
         } catch { return error.localizedDescription }
     }
 
     /// Asks the AI to rewrite a comment you wrote, following the review rules. Throws a readable message.
-    func polish(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String) async throws -> PolishResult {
+    func polish(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String, general: Bool = false) async throws -> PolishResult {
         guard let pr = selected else { throw APIError(message: "No PR selected") }
-        return try await api.polish(pr, ["path": path, "line": line, "startLine": startLine as Any, "side": side,
-                                         "body": body, "suggestion": suggestion])
+        var input: [String: Any] = ["scope": general ? "general" : "inline", "body": body]
+        if !general {
+            input["path"] = path
+            input["line"] = line
+            input["startLine"] = startLine as Any
+            input["side"] = side
+            input["suggestion"] = suggestion
+        }
+        return try await api.polish(pr, input)
     }
 
     /// Asks the AI whether the comment you are about to post holds up against the code.
-    func validate(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String) async throws -> ValidateResult {
+    func validate(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String, general: Bool = false) async throws -> ValidateResult {
         guard let pr = selected else { throw APIError(message: "No PR selected") }
-        return try await api.validate(pr, ["path": path, "line": line, "startLine": startLine as Any, "side": side,
-                                           "body": body, "suggestion": suggestion])
+        var input: [String: Any] = ["scope": general ? "general" : "inline", "body": body]
+        if !general {
+            input["path"] = path
+            input["line"] = line
+            input["startLine"] = startLine as Any
+            input["side"] = side
+            input["suggestion"] = suggestion
+        }
+        return try await api.validate(pr, input)
     }
 
     func deleteComment(_ c: DraftComment) async {

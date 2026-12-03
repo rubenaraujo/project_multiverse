@@ -133,7 +133,7 @@ struct ThreadCard: View {
             }
             TextEditor(text: $draft).font(.body).editorField().frame(minHeight: 90).accessibilityLabel("Reply")
             if let line = thread.line ?? thread.originalLine {
-                CommentAssist(text: $draft, suggestion: .constant(""), path: thread.path, line: line, startLine: nil, side: thread.diffSide ?? "RIGHT", suggests: false)
+                CommentAssist(text: $draft, suggestion: .constant(""), path: thread.path, line: line, startLine: nil, side: thread.diffSide ?? "RIGHT", general: false, suggests: false)
             }
             if let note = suggestion?.note {
                 Label(note, systemImage: "sparkles").font(.caption).foregroundStyle(Theme.info)

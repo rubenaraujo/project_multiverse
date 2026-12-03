@@ -22,9 +22,10 @@ export function commentText(c: DraftComment): string {
 /** Build the single-review payload: valid comments go inline, invalid ones go into the review body. */
 export function buildPayload(draft: Draft, req: SubmitRequest) {
   const accepted = draft.comments.filter((c) => c.status === "accepted");
-  const inline = accepted.filter((c) => !c.invalid);
-  const outside = accepted.filter((c) => c.invalid);
-  const parts = [req.body?.trim(), ...outside.map((c) => `\`${c.path}:${c.line}\` - ${commentText(c)}`)].filter(Boolean);
+  const general = accepted.filter((c) => c.scope === "general");
+  const inline = accepted.filter((c) => c.scope !== "general" && !c.invalid);
+  const outside = accepted.filter((c) => c.scope !== "general" && c.invalid);
+  const parts = [req.body?.trim(), ...general.map(commentText), ...outside.map((c) => `\`${c.path}:${c.line}\` - ${commentText(c)}`)].filter(Boolean);
   const event = req.event ?? "COMMENT";
   let body = parts.join("\n\n");
   if (event === "REQUEST_CHANGES" && !body) {

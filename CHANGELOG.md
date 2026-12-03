@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.26.0]
+
+- Review: add PR-wide comments with AI check and rewrite support; submit them as the review body while keeping inline comments available.
+
 ## [1.25.1]
 
 - Sidebar: retry avatar loading after transient failures and avoid caching failed requests.

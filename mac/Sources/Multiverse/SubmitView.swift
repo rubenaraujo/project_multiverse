@@ -14,7 +14,7 @@ struct SubmitView: View {
             let d = store.draft ?? Draft(key: "", sessionId: "", headSha: "", summary: "", recommendation: "", considered: 0, dropped: 0, skimmed: [], comments: [], chat: [])
             let accepted = d.comments.filter { $0.status == "accepted" }
             // New commits only matter when accepted comments would be placed on lines that may have moved.
-            let stale = detail.stale && !accepted.isEmpty
+            let stale = detail.stale && accepted.contains { $0.scope != "general" && $0.invalid == nil }
             let mine = detail.threads.filter { !$0.isResolved && $0.comments.first?.author == detail.me }
             let live = store.config?.allowPosting == true
             ScrollView {
