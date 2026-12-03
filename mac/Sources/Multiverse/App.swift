@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Carbon.HIToolbox
 
 @main
 struct MultiverseApp: App {
@@ -9,7 +10,7 @@ struct MultiverseApp: App {
     @AppStorage("menuBarItem") private var menuBarItem = true
 
     var body: some Scene {
-        WindowGroup("Multiverse") {
+        WindowGroup("Multiverse", id: "main") {
             RootView()
                 .environment(store)
                 .preferredColorScheme(.dark)
@@ -47,7 +48,15 @@ struct MultiverseApp: App {
         MenuBarExtra(isInserted: $menuBarItem) {
             MenuBarList().environment(store)
         } label: {
-            Label(store.prs.isEmpty ? "Multiverse" : "\(store.prs.count)", systemImage: "arrow.triangle.pull")
+            HStack(spacing: 4) {
+                MenuBarMark()
+                if !store.prs.isEmpty { Text("\(store.prs.count)") }
+            }
+            .foregroundStyle(.primary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(store.prs.isEmpty ? "Multiverse" : store.prs.count == 1
+                                ? "1 pull request needs your attention"
+                                : "\(store.prs.count) pull requests need your attention")
         }
         Settings {
             SettingsView().environment(store).environment(settings).preferredColorScheme(.dark)
@@ -55,8 +64,29 @@ struct MultiverseApp: App {
     }
 }
 
+private struct MenuBarMark: View {
+    private static let image: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "menu-bar-mark", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        // The asset is cropped tight, so its height follows its aspect ratio at a 22 pt width.
+        let width: CGFloat = 22
+        image.size = NSSize(width: width, height: width * image.size.height / image.size.width)
+        image.isTemplate = true
+        return image
+    }()
+
+    var body: some View {
+        if let image = Self.image {
+            Image(nsImage: image).renderingMode(.template)
+        } else {
+            Image(systemName: "infinity").renderingMode(.template)
+        }
+    }
+}
+
 struct MenuBarList: View {
     @Environment(Store.self) private var store
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let top = store.prs.prefix(10)
@@ -68,6 +98,7 @@ struct MenuBarList: View {
         Divider()
         Button("Open Multiverse") { bringToFront() }
         Button("Refresh") { Task { await store.refresh() } }
+        Button("Quit Multiverse") { Delegate.allowTermination = true; NSApp.terminate(nil) }
     }
 
     private func open(_ pr: PendingPr) {
@@ -76,8 +107,17 @@ struct MenuBarList: View {
     }
 
     private func bringToFront() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
-        for w in NSApp.windows where w.canBecomeMain && w.identifier?.rawValue.lowercased().contains("settings") != true { w.deminiaturize(nil); w.makeKeyAndOrderFront(nil); break }
+        if let window = NSApp.windows.first(where: {
+            $0.canBecomeMain && $0.identifier?.rawValue.lowercased().contains("settings") != true
+        }) {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow(id: "main")
+        }
     }
 }
 
@@ -96,8 +136,47 @@ final class Delegate: NSObject, NSApplicationDelegate {
         }
     }
     private var monitor: Any?
-    func applicationDidFinishLaunching(_ n: Notification) { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) }
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+
+    /// Set for an explicit quit (menu bar item, update restart, logout or shutdown); otherwise Quit only closes the windows while background mode is on.
+    nonisolated(unsafe) static var allowTermination = false
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
+            Delegate.allowTermination = true
+        }
+        // In background mode the Dock icon goes away with the last window; "Open Multiverse" in the menu bar brings it back.
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async {
+                guard UserDefaults.standard.object(forKey: "menuBarItem") as? Bool ?? true,
+                      !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+                NSApp.setActivationPolicy(.accessory)
+            }
+        }
+        if launchedAsLoginItem, UserDefaults.standard.object(forKey: "menuBarItem") as? Bool ?? true {
+            NSApp.setActivationPolicy(.accessory)
+            DispatchQueue.main.async { NSApp.hide(nil) }
+        } else {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private var launchedAsLoginItem: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let background = UserDefaults.standard.object(forKey: "menuBarItem") as? Bool ?? true
+        if Delegate.allowTermination || !background { return .terminateNow }
+        sender.windows.filter(\.canBecomeMain).forEach { $0.close() }
+        return .terminateCancel
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool {
+        !(UserDefaults.standard.object(forKey: "menuBarItem") as? Bool ?? true)
+    }
     func applicationWillTerminate(_ n: Notification) { backend?.stop() }
 }
 

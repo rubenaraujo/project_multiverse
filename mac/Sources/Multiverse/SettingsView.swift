@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import ServiceManagement
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     case pullRequests = "Pull requests", sources = "PR sources", profiles = "Profiles", rules = "Review rules", style = "Review style", account = "Account", transfer = "Import / Export", model = "AI model", posting = "Posting", about = "About & updates"
@@ -267,11 +268,37 @@ private struct PullRequestsPane: View {
     @AppStorage("menuBarItem") private var menuBarItem = true
     @AppStorage("notifyNewPrs") private var notifyNew = true
     @State private var denied = false
+    @State private var launchAtLogin = false
+    @State private var loginItemNeedsApproval = false
+    @State private var loginItemError: String?
     private let intervals = [60: "1 minute", 120: "2 minutes", 300: "5 minutes", 600: "10 minutes", 1800: "30 minutes"]
 
     private func checkAuth() async {
         let s = await UNUserNotificationCenter.current().notificationSettings()
         denied = s.authorizationStatus == .denied
+    }
+
+    private func syncLaunchAtLogin() {
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled || status == .requiresApproval
+        loginItemNeedsApproval = status == .requiresApproval
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() }
+            else { try SMAppService.mainApp.unregister() }
+            syncLaunchAtLogin()
+            loginItemError = enabled && !launchAtLogin ? "macOS did not register the login item." : nil
+        } catch {
+            syncLaunchAtLogin()
+            loginItemError = error.localizedDescription
+        }
+    }
+
+    private func openLoginItemsSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     var body: some View {
@@ -288,7 +315,6 @@ private struct PullRequestsPane: View {
             Group2(title: "Alerts", help: "How the app tells you that PRs are waiting for you.") {
                 Toggle("Show the number of PRs needing attention on the Dock icon", isOn: $dockBadge)
                     .onChange(of: dockBadge) { store.updateBadge() }
-                Toggle("Show a menu bar item with the PRs needing attention", isOn: $menuBarItem)
                 Toggle("Notify me when a new PR needs my attention", isOn: $notifyNew)
                 if denied {
                     Label("macOS is blocking notifications and badges for Multiverse.", systemImage: "exclamationmark.triangle.fill")
@@ -296,6 +322,27 @@ private struct PullRequestsPane: View {
                     Button("Open Notification Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                     }.buttonStyle(.bordered)
+                }
+            }
+            Group2(title: "Background", help: "Choose whether Multiverse stays available from the menu bar after you close its window.") {
+                Toggle("Keep running in the menu bar after closing the window", isOn: $menuBarItem)
+                    .help("When on, the menu bar item stays available, and closing the window or choosing Quit (⌘Q, Dock) only closes the window; use Quit Multiverse in the menu bar item to exit. When off, no menu bar item is shown and closing the last window or choosing Quit exits the app.")
+                    .onChange(of: menuBarItem) { _, enabled in
+                        if !enabled && launchAtLogin { setLaunchAtLogin(false) }
+                    }
+                Toggle("Start at login in the background", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                    .disabled(!menuBarItem)
+                if !menuBarItem {
+                    Text("Enable background mode to start Multiverse at login without opening a window.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+                if loginItemNeedsApproval {
+                    Button("Approve Multiverse in Login Items settings", action: openLoginItemsSettings)
+                        .buttonStyle(.link)
+                }
+                if let loginItemError {
+                    Label(loginItemError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(Theme.warning)
                 }
             }
             Group2(title: "Automatic search", help: "Look for PRs waiting for you automatically. When off, the app only searches when you press Refresh.") {
@@ -307,7 +354,10 @@ private struct PullRequestsPane: View {
                 .pickerStyle(.menu).fixedSize().disabled(!model.settings.autoRefresh)
             }
         }
-        .task { await checkAuth() }
+        .task {
+            await checkAuth()
+            syncLaunchAtLogin()
+        }
     }
 }
 

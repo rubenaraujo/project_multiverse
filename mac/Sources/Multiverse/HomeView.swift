@@ -19,12 +19,16 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("All caught up", systemImage: "checkmark.seal.fill").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
-                    Text("Nothing is waiting for your review. The list refreshes automatically.").foregroundStyle(Theme.muted)
+                    Label(waiting.isEmpty ? "You're all caught up" : "Nothing needs your review", systemImage: "checkmark.seal.fill")
+                        .font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text(waiting.isEmpty
+                         ? "No PRs are waiting on you. The list refreshes automatically."
+                         : "These PRs are waiting on someone else. The list refreshes automatically.")
+                        .foregroundStyle(Theme.muted)
                 }
                 if !waiting.isEmpty {
-                    HStack(spacing: 10) {
-                        stat(waiting.count, "Open PRs", Theme.info)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
+                        stat(waiting.count, "Involved PRs", Theme.info)
                         stat(approved, "approved by you", Theme.accent)
                         stat(ready, "ready to merge", Theme.accent)
                         stat(failing, "CI failing", failing > 0 ? Theme.danger : Theme.muted)
@@ -41,9 +45,17 @@ struct HomeView: View {
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
                     }
                 }
-                HStack {
-                    Button { Task { await store.refresh() } } label: { Label("Refresh now", systemImage: "arrow.clockwise") }.buttonStyle(.bordered)
-                    Button { store.showPalette = true } label: { Label("Quick open…", systemImage: "magnifyingglass") }.buttonStyle(.bordered)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Button { Task { await store.refresh() } } label: { Label("Refresh now", systemImage: "arrow.clockwise") }.buttonStyle(.bordered)
+                        Button { store.showPalette = true } label: { Label("Quick open…", systemImage: "magnifyingglass") }.buttonStyle(.bordered)
+                    }
+                    if let lastUpdated = store.lastUpdated {
+                        TimelineView(.periodic(from: .now, by: 30)) { _ in
+                            Text("Updated \(lastUpdated.formatted(.relative(presentation: .named)))")
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        }
+                    }
                 }
             }
             .padding(28).frame(maxWidth: 720).frame(maxWidth: .infinity)

@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.24.0]
+
+- Background mode: a new Settings → Pull requests → Background option keeps Multiverse running in the menu bar after you close the window. Quit (⌘Q, Dock) then only closes the window and the Dock icon goes away; use Quit Multiverse in the menu bar item to exit. Turn it off and closing the window or choosing Quit exits the app and hides the menu bar item.
+- Start at login in the background: optional, starts Multiverse silently in the menu bar. macOS may ask you to approve it in Login Items.
+- New menu bar icon (the infinity mark), sized and tinted like the other menu bar icons, with the number of PRs needing attention.
+- Home: the empty screen now says "Nothing needs your review" when other PRs are still open, counts "Involved PRs", adapts the stat tiles to the window width and shows when the list was last updated.
+
 ## [1.23.0]
 
 - Diff: the 💬 badge on a file in the file panel expands the list of its comments, including proposed ones. Click one to jump to its line.

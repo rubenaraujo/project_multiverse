@@ -107,6 +107,7 @@ final class Updater {
         p.arguments = ["-c", script]
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { state = .failed(error.localizedDescription); return }
+        Delegate.allowTermination = true
         NSApp.terminate(nil)
     }
 

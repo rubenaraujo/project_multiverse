@@ -10,7 +10,7 @@ swift build -c release
 APP=Multiverse.app
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Multiverse "$APP/Contents/MacOS/Multiverse"
-cp Resources/AppIcon.icns Resources/logo-mark.png Resources/github-mark.png "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/logo-mark.png Resources/github-mark.png Resources/menu-bar-mark.png "$APP/Contents/Resources/"
 if [ "${BUNDLE_BACKEND:-0}" = 1 ]; then
   B="$APP/Contents/Resources/backend"
   mkdir -p "$B"
