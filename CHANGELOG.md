@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.25.1]
+
+- Sidebar: retry avatar loading after transient failures and avoid caching failed requests.
+
 ## [1.25.0]
 
 - Sidebar: group PRs with the same ticket key, with configurable global and per-repository title regexes. Reviews from a ticket group now include the other PR diffs as shared context.

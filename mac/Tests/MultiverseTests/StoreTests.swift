@@ -150,6 +150,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         Self.lock.lock(); Self.requests.append(path); let (title, fail) = (Self.title, Self.fail); Self.lock.unlock()
         let body: String
         if fail { body = "" }
+        else if path == "/api/avatar" { body = "avatar-data" }
         else if path.hasSuffix("/timeline") { body = #"{"events":[],"commits":3,"ci":null,"truncated":false}"# }
         else {
             body = """
@@ -158,7 +159,8 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
              "diff":"","checks":[],"threads":[],"draft":null,"me":"me","stale":false}
             """
         }
-        let resp = HTTPURLResponse(url: request.url!, statusCode: fail ? 500 : 200, httpVersion: nil, headerFields: nil)!
+        let headers = path == "/api/avatar" ? ["Content-Type": "image/png"] : nil
+        let resp = HTTPURLResponse(url: request.url!, statusCode: fail ? 500 : 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
@@ -166,6 +168,31 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
 }
 
 @MainActor @Suite(.serialized) struct StoreCacheTests {
+    @Test func avatarUsesTheConfiguredSessionAndRejectsFailedResponses() async {
+        StubProtocol.reset()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [StubProtocol.self]
+        let api = API(session: URLSession(configuration: cfg))
+
+        #expect(await api.avatar(login: "bob", host: "github.test") == Data("avatar-data".utf8))
+        StubProtocol.fail = true
+        #expect(await api.avatar(login: "bob", host: "github.test") == nil)
+        #expect(StubProtocol.count("/api/avatar") == 2)
+    }
+
+    @Test func failedAvatarFetchIsRetriedInsteadOfCachedAsMissing() async {
+        StubProtocol.reset()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [StubProtocol.self]
+        let store = Store()
+        store.api = API(session: URLSession(configuration: cfg))
+        StubProtocol.fail = true
+        #expect(await store.avatar(login: "bob", host: "github.test") == nil)
+        StubProtocol.fail = false
+        #expect(await store.avatar(login: "bob", host: "github.test") == nil)
+        #expect(StubProtocol.count("/api/avatar") == 2)
+    }
+
     private func cached() async -> Store {
         StubProtocol.reset()
         let cfg = URLSessionConfiguration.ephemeral

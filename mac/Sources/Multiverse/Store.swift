@@ -243,7 +243,7 @@ final class Store {
     func avatar(login: String, host: String?) async -> NSImage? {
         let key = "\(host ?? "")/\(login)"
         if let hit = avatarCache[key] { return hit }
-        let image = await api.avatar(login: login, host: host).flatMap { NSImage(data: $0) }
+        guard let data = await api.avatar(login: login, host: host), let image = NSImage(data: data) else { return nil }
         avatarCache[key] = image
         return image
     }

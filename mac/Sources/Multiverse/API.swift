@@ -119,7 +119,7 @@ final class API: Sendable {
     func avatar(login: String, host: String?) async -> Data? {
         var c = URLComponents(url: base.appendingPathComponent("api/avatar"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "login", value: login)] + (host.map { [URLQueryItem(name: "host", value: $0)] } ?? [])
-        guard let url = c.url, let (data, r) = try? await URLSession.shared.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard let url = c.url, let (data, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
     }
 

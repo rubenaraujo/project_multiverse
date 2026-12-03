@@ -102,14 +102,38 @@ async function avatarFor(login: string, host: string) {
   const key = `${host}/${login}`;
   const hit = avatars.get(key);
   if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.img;
-  let img: { type: string; data: Buffer } | null = null;
+  const noAvatar = () => {
+    avatars.set(key, { at: Date.now(), img: null });
+    return null;
+  };
+  let u: string;
   try {
-    const u = (await withHost(host, () => gh(["api", `users/${login}`, "--jq", ".avatar_url"]))).trim();
-    const r = u.startsWith("https://") ? await fetch(u, { signal: AbortSignal.timeout(10_000) }) : null;
-    if (r?.ok) img = { type: r.headers.get("content-type") ?? "image/png", data: Buffer.from(await r.arrayBuffer()) };
-  } catch {}
-  avatars.set(key, { at: Date.now(), img });
-  return img;
+    u = (await withHost(host, () => gh(["api", `users/${login}`, "--jq", ".avatar_url"]))).trim();
+  } catch (e) {
+    console.warn(`[avatar] ${key}: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+  if (!u.startsWith("https://")) return noAvatar();
+
+  try {
+    const r = await fetch(u, { signal: AbortSignal.timeout(10_000) });
+    if (r.status === 404) return noAvatar();
+    if (!r.ok) {
+      console.warn(`[avatar] ${key}: image request returned HTTP ${r.status}`);
+      return null;
+    }
+    const type = r.headers.get("content-type") ?? "";
+    if (!type.startsWith("image/")) {
+      console.warn(`[avatar] ${key}: image request returned ${type || "no content type"}`);
+      return null;
+    }
+    const img = { type, data: Buffer.from(await r.arrayBuffer()) };
+    avatars.set(key, { at: Date.now(), img });
+    return img;
+  } catch (e) {
+    console.warn(`[avatar] ${key}: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
 }
 
 const PR_ROUTE = /^\/api\/pr\/([^/]+)\/([^/]+)\/(\d+)(?:\/(.*))?$/;

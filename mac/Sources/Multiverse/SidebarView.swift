@@ -334,7 +334,19 @@ struct Avatar: View {
         .overlay(alignment: .bottomTrailing) {
             if let dot { Circle().fill(dot).frame(width: 9, height: 9).overlay(Circle().stroke(Theme.surface, lineWidth: 2)).offset(x: 2, y: 2).help(dotHelp ?? "") }
         }
-        .task(id: name + (host ?? "")) { image = await store.avatar(login: name, host: host) }
+        .task(id: "\(host ?? "")/\(name)") {
+            image = nil
+            for attempt in 0..<3 {
+                guard !Task.isCancelled else { return }
+                if let loaded = await store.avatar(login: name, host: host) {
+                    image = loaded
+                    return
+                }
+                guard attempt < 2 else { return }
+                do { try await Task.sleep(for: .seconds(attempt == 0 ? 1 : 2)) }
+                catch { return }
+            }
+        }
         .accessibilityHidden(true)
     }
 }
