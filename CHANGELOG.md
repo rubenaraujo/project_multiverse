@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.24.2]
+
+- Menu bar: the icon is a little smaller, to match the other menu bar icons.
+
 ## [1.24.1]
 
 - Menu bar: the icon is a little smaller, and the menu now shows a "Needs your attention" header, when the list was last updated, "See all involved" when nothing is waiting on you, Settings… (⌘,) and shortcuts for Refresh (⌘R) and Quit (⌘Q).

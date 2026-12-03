@@ -69,7 +69,7 @@ private struct MenuBarMark: View {
         guard let url = Bundle.main.url(forResource: "menu-bar-mark", withExtension: "png"),
               let image = NSImage(contentsOf: url) else { return nil }
         // The asset is cropped tight, so its height follows its aspect ratio at a 22 pt width.
-        let width: CGFloat = 22 * 0.98 * 0.98 * 0.98 * 0.98 * 0.99
+        let width: CGFloat = 22 * 0.98 * 0.98 * 0.98 * 0.98 * 0.99 * 0.97
         image.size = NSSize(width: width, height: width * image.size.height / image.size.width)
         image.isTemplate = true
         return image
