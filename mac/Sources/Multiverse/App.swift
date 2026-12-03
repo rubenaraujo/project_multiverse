@@ -69,7 +69,7 @@ private struct MenuBarMark: View {
         guard let url = Bundle.main.url(forResource: "menu-bar-mark", withExtension: "png"),
               let image = NSImage(contentsOf: url) else { return nil }
         // The asset is cropped tight, so its height follows its aspect ratio at a 22 pt width.
-        let width: CGFloat = 22
+        let width: CGFloat = 22 * 0.98 * 0.98 * 0.98 * 0.98 * 0.99
         image.size = NSSize(width: width, height: width * image.size.height / image.size.width)
         image.isTemplate = true
         return image
@@ -87,18 +87,40 @@ private struct MenuBarMark: View {
 struct MenuBarList: View {
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let top = store.prs.prefix(10)
-        if top.isEmpty { Text(store.loadedPrs ? "Nothing is waiting for you" : "Loading…") }
+        if top.isEmpty {
+            Text(store.loadedPrs ? "Nothing is waiting for you" : "Loading…")
+            if store.loadedPrs, !store.others.isEmpty {
+                Button("See all involved (\(store.others.count))") { store.showAll = true; bringToFront() }
+            }
+        } else {
+            Text("Needs your attention (\(store.prs.count))")
+        }
         ForEach(Array(top)) { pr in
             Button("\(pr.repo)#\(String(pr.number)) · \(pr.title)") { open(pr) }
         }
         if store.prs.count > top.count { Text("+ \(store.prs.count - top.count) more") }
         Divider()
+        if store.refreshing {
+            Text("Checking for new pull requests…")
+        } else if let t = store.lastUpdated {
+            Text("Updated \(t.formatted(.relative(presentation: .named)))")
+        }
+        Button("Refresh") { Task { await store.refresh() } }.keyboardShortcut("r")
+        Divider()
         Button("Open Multiverse") { bringToFront() }
-        Button("Refresh") { Task { await store.refresh() } }
-        Button("Quit Multiverse") { Delegate.allowTermination = true; NSApp.terminate(nil) }
+        Button("Settings…") { showSettings() }.keyboardShortcut(",")
+        Divider()
+        Button("Quit Multiverse") { Delegate.allowTermination = true; NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    private func showSettings() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
     }
 
     private func open(_ pr: PendingPr) {

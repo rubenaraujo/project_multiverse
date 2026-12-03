@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.24.1]
+
+- Menu bar: the icon is a little smaller, and the menu now shows a "Needs your attention" header, when the list was last updated, "See all involved" when nothing is waiting on you, Settings… (⌘,) and shortcuts for Refresh (⌘R) and Quit (⌘Q).
+
 ## [1.24.0]
 
 - Background mode: a new Settings → Pull requests → Background option keeps Multiverse running in the menu bar after you close the window. Quit (⌘Q, Dock) then only closes the window and the Dock icon goes away; use Quit Multiverse in the menu bar item to exit. Turn it off and closing the window or choosing Quit exits the app and hides the menu bar item.
