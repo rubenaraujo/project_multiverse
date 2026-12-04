@@ -72,6 +72,20 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
 }
 
 @Suite struct CodableModelsTests {
+    @Test func staleInlineCommentsAreCheckedAgainstTheirOwnCommit() throws {
+        let json = """
+        {"key":"k","sessionId":"s","headSha":"old","summary":"","recommendation":"comment","considered":0,"dropped":0,"skimmed":[],"chat":[],
+         "comments":[{"id":"c","title":"t","path":"a","line":2,"side":"RIGHT","severity":"optional","body":"b","status":"accepted","edited":false,"headSha":"new"}]}
+        """.data(using: .utf8)!
+        var draft = try JSONDecoder().decode(Draft.self, from: json)
+        #expect(!draft.hasStaleAcceptedInline(head: "new"))
+        #expect(draft.hasStaleAcceptedInline(head: "later"))
+        draft.comments[0].headSha = nil
+        #expect(draft.hasStaleAcceptedInline(head: "new"))
+        draft.comments[0].status = "posted"
+        #expect(!draft.hasStaleAcceptedInline(head: "new"))
+    }
+
     @Test func decodesAFullPrDetail() throws {
         let json = """
         {"info":{"title":"T","body":"","url":"u","author":{"login":"bob"},"headRefOid":"abc","baseRefName":"main","headRefName":"f",

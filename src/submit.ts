@@ -37,7 +37,7 @@ export function buildPayload(draft: Draft, req: SubmitRequest) {
 
 function build(draft: Draft, event: ReviewEvent, body: string, inline: DraftComment[]) {
   return {
-    commit_id: draft.headSha,
+    commit_id: inline[0]?.headSha ?? draft.headSha,
     event,
     body,
     comments: inline.map((c) => ({
@@ -66,9 +66,10 @@ export async function submit(pr: PrRef, draft: Draft, req: SubmitRequest): Promi
   const head = await getHeadSha(pr);
   // Without inline comments nothing depends on the draft's lines, so the review is simply made on the current head.
   if (!payload.comments.length) payload.commit_id = head;
-  else if (head !== draft.headSha) {
-    throw new Error(`The PR changed while reviewing (draft on ${draft.headSha.slice(0, 7)}, head is ${head.slice(0, 7)}). Regenerate the draft.`);
+  else if (draft.comments.some((c) => c.status === "accepted" && c.scope !== "general" && !c.invalid && (c.headSha ?? draft.headSha) !== head)) {
+    throw new Error("The PR changed while reviewing. Drop outdated inline comments before submitting.");
   }
+  else payload.commit_id = head;
   if (payload.comments.length || payload.body || payload.event !== "COMMENT") {
     const dir = await mkdtemp(join(tmpdir(), "pr-review-"));
     try {

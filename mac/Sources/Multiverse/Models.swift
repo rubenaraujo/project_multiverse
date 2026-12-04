@@ -120,6 +120,7 @@ struct DraftComment: Codable, Identifiable, Hashable {
     var edited: Bool
     var invalid: String?
     var manual: Bool?
+    var headSha: String? = nil
 }
 
 struct ChatMessage: Codable, Identifiable, Hashable {
@@ -141,6 +142,10 @@ struct Draft: Codable {
     let skimmed: [String]
     var comments: [DraftComment]
     var chat: [ChatMessage]
+
+    func hasStaleAcceptedInline(head: String) -> Bool {
+        comments.contains { $0.status == "accepted" && $0.scope != "general" && $0.invalid == nil && ($0.headSha ?? headSha) != head }
+    }
 }
 
 struct PrDetail: Codable {

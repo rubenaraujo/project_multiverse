@@ -2,7 +2,7 @@ import { ask, generateDraft, generateWalkthrough, polishComment, validateComment
 import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, withDraftLock, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
-import { currentUser, getChecks, getDiff, getFile, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
+import { currentUser, getChecks, getDiff, getFile, getHeadSha, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
 import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, type Decision, type Walkthrough } from "./walkthrough.js";
 
 const running = new Set<string>();
@@ -59,6 +59,7 @@ export function startReview(pr: PrRef, onProgress?: Progress, relatedPrs: PrRef[
       const previous = await loadDraft(prKey(pr));
       const index = indexDiff(diff);
       for (const c of previous?.comments.filter((x) => x.manual) ?? []) {
+        c.headSha ??= previous?.headSha;
         c.invalid = checkInline(index, c);
         draft.comments.push(c);
       }
@@ -71,13 +72,14 @@ export function startReview(pr: PrRef, onProgress?: Progress, relatedPrs: PrRef[
 export async function addComment(pr: PrRef, input: NewComment): Promise<Draft> {
   const key = prKey(pr);
   const [info, diff] = await Promise.all([getInfo(pr), getDiff(pr)]);
+  if (input.scope !== "general" && ((input.headSha && input.headSha !== info.headRefOid) || await getHeadSha(pr) !== info.headRefOid)) {
+    throw new Error("The PR changed since you opened the diff. Refresh it before adding this comment.");
+  }
   return withDraftLock(key, async () => {
     const existing = await loadDraft(key);
-    if (existing && existing.headSha !== info.headRefOid && input.scope !== "general") {
-      throw new Error("The PR changed since the review. Re-run the review before adding comments.");
-    }
     const draft = existing ?? emptyDraft(key, info.headRefOid);
-    addManualComment(draft, input, diff);
+    const comment = addManualComment(draft, input, diff);
+    if (input.scope !== "general") comment.headSha = info.headRefOid;
     await saveDraft(draft);
     return draft;
   });

@@ -373,6 +373,7 @@ struct NewCommentSheet: View {
     @State var endLine: Int?
     @State var side: String
     @State var general: Bool
+    var headSha: String? = nil
     @State private var text = ""
     @State private var suggestion = ""
     @State private var blocker = false
@@ -448,7 +449,7 @@ struct NewCommentSheet: View {
                     Task {
                         error = await store.addComment(path: path, line: last, startLine: startForServer, side: side, body: text,
                                                        suggestion: general || side == "LEFT" ? "" : suggestion, severity: blocker ? "blocker" : "optional",
-                                                       general: general)
+                                                       general: general, headSha: headSha)
                         saving = false
                         if error == nil { dismiss() }
                     }

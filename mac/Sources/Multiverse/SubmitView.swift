@@ -14,7 +14,7 @@ struct SubmitView: View {
             let d = store.draft ?? Draft(key: "", sessionId: "", headSha: "", summary: "", recommendation: "", considered: 0, dropped: 0, skimmed: [], comments: [], chat: [])
             let accepted = d.comments.filter { $0.status == "accepted" }
             // New commits only matter when accepted comments would be placed on lines that may have moved.
-            let stale = detail.stale && accepted.contains { $0.scope != "general" && $0.invalid == nil }
+            let stale = d.hasStaleAcceptedInline(head: detail.info.headRefOid)
             let mine = detail.threads.filter { !$0.isResolved && $0.comments.first?.author == detail.me }
             let live = store.config?.allowPosting == true
             ScrollView {
@@ -39,7 +39,7 @@ struct SubmitView: View {
                             if inBody > 0 { Text("\(inBody) can't be placed on a diff line and will go in the review body.").font(.caption).foregroundStyle(Theme.muted) }
                         }
                     }
-                    let w = warnings(d, detail.stale)
+                    let w = warnings(d, detail.stale, stale)
                     if !w.isEmpty {
                         Card(tint: Theme.warning) {
                             VStack(alignment: .leading, spacing: 4) {
@@ -76,7 +76,7 @@ struct SubmitView: View {
                             else { Label(live ? "Submit review" : "Submit (dry run)", systemImage: "paperplane.fill") }
                         }
                         .buttonStyle(.borderedProminent).tint(live && event == "REQUEST_CHANGES" ? Theme.danger : nil).disabled(sending || stale && live || nothingToPost(accepted.count))
-                        .help(stale && live ? "New commits arrived: re-run the review, or drop the accepted comments to submit only a verdict" : nothingToPost(accepted.count) ? "Add a message or accept a comment first, or choose Approve or Request changes" : "")
+                        .help(stale && live ? "Drop outdated inline comments before submitting" : nothingToPost(accepted.count) ? "Add a message or accept a comment first, or choose Approve or Request changes" : "")
                     }
                     if sending { SendingStrip(text: "Sending review") }
                     if let r = result { ResultCard(result: r) }
@@ -89,7 +89,7 @@ struct SubmitView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 let b = accepted.filter { $0.severity == "blocker" }.count
-                Text("\(accepted.count) comments (\(b) blocker\(b == 1 ? "" : "s")), verdict: \(event.replacingOccurrences(of: "_", with: " ").lowercased())." + warnings(d, detail.stale).map { "\n⚠︎ " + $0 }.joined())
+                Text("\(accepted.count) comments (\(b) blocker\(b == 1 ? "" : "s")), verdict: \(event.replacingOccurrences(of: "_", with: " ").lowercased())." + warnings(d, detail.stale, stale).map { "\n⚠︎ " + $0 }.joined())
             }
         }
     }
@@ -98,7 +98,7 @@ struct SubmitView: View {
         event == "COMMENT" && accepted == 0 && resolve.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private func warnings(_ d: Draft, _ stale: Bool) -> [String] {
+    private func warnings(_ d: Draft, _ stale: Bool, _ staleInline: Bool) -> [String] {
         let acc = d.comments.filter { $0.status == "accepted" }
         let blockers = acc.filter { $0.severity == "blocker" }.count
         let undecided = d.comments.filter { $0.status == "pending" }.count
@@ -107,7 +107,8 @@ struct SubmitView: View {
         if event == "REQUEST_CHANGES" && blockers == 0 { w.append("Requesting changes without any accepted blocker.") }
         if event == "COMMENT" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Nothing to post: no accepted comments and no message.") }
         if undecided > 0 { w.append("\(undecided) comment\(undecided == 1 ? " is" : "s are") still undecided and won't be sent.") }
-        if stale { w.append(acc.isEmpty ? "The PR has new commits since this draft. Your review will apply to the latest commit." : "The PR has new commits since this draft. Re-run the review before posting.") }
+        if staleInline { w.append("Some accepted inline comments are from an older commit. Drop them before posting.") }
+        else if stale { w.append("The PR has new commits since this review. Your submission will apply to the latest commit.") }
         return w
     }
 

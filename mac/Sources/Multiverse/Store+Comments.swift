@@ -26,11 +26,13 @@ extension Store {
     }
 
     /// Returns an error message to show in the sheet, or nil on success.
-    func addComment(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String, severity: String, general: Bool = false) async -> String? {
+    func addComment(path: String, line: Int, startLine: Int?, side: String, body: String, suggestion: String, severity: String, general: Bool = false, headSha: String? = nil) async -> String? {
         guard let pr = selected else { return "No PR selected" }
         do {
             var input: [String: Any] = ["scope": general ? "general" : "inline", "body": body]
             if !general {
+                guard let head = headSha ?? detail?.info.headRefOid else { return "Refresh the PR before adding a comment." }
+                input["headSha"] = head
                 input["path"] = path
                 input["line"] = line
                 input["startLine"] = startLine as Any

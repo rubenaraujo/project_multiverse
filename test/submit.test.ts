@@ -98,6 +98,25 @@ test("refuses to post when the PR head moved since the draft", async () => {
   assert.ok(!(await sb.calls()).some((c) => c.args.includes("--method")));
 });
 
+test("refuses mixed old and new accepted inline comments until outdated ones are dropped", async () => {
+  await sb.routes([{ match: "headRefOid", stdout: "newhead\n" }, { match: "--method POST", stdout: "{}" }]);
+  const d = draft();
+  d.comments.push({ ...d.comments[0], id: "new", body: "new", headSha: "newhead" });
+  await assert.rejects(submit(pr, d, { event: "COMMENT" }), /changed while reviewing/);
+  assert.ok(!(await sb.calls()).some((c) => c.args.includes("--method")));
+  d.comments[0].status = "dropped";
+  const result = await submit(pr, d, { event: "COMMENT" });
+  assert.equal(result.payload.commit_id, "newhead");
+  assert.deepEqual(result.payload.comments.map((c) => c.body), ["new"]);
+});
+
+test("refuses a previously current manual comment after another update", async () => {
+  await sb.routes([{ match: "headRefOid", stdout: "laterhead\n" }]);
+  const d = draft();
+  d.comments[0].headSha = "newhead";
+  await assert.rejects(submit(pr, d, { event: "COMMENT" }), /changed while reviewing/);
+});
+
 test("an approval with no accepted comments goes through on the current head", async () => {
   await sb.routes([{ match: "headRefOid", stdout: "fff9999aaa\n" }, { match: "--method POST", stdout: "{}" }]);
   const d = draft();

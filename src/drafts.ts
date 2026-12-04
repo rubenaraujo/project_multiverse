@@ -22,6 +22,8 @@ export interface DraftComment {
   edited: boolean;
   /** Written by the user, not proposed by the AI. Kept when the review is re-run. */
   manual?: boolean;
+  /** Commit whose diff was used to place this comment; older drafts use the draft head. */
+  headSha?: string;
   /** Set when the line is not part of the diff; such a comment cannot be posted inline. */
   invalid?: string;
 }
@@ -158,6 +160,7 @@ export interface NewComment {
   suggestion?: string;
   severity?: "blocker" | "optional";
   title?: string;
+  headSha?: string;
 }
 
 export function emptyDraft(key: string, headSha: string): Draft {
