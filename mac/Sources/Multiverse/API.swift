@@ -2,7 +2,16 @@ import Foundation
 
 struct APIError: LocalizedError {
     let message: String
-    var errorDescription: String? { message }
+    let requestId: String?
+
+    init(message: String, requestId: String? = nil) {
+        self.message = message
+        self.requestId = requestId
+    }
+
+    var errorDescription: String? {
+        requestId.map { "\(message) (Request ID: \($0))" } ?? message
+    }
 }
 
 final class API: Sendable {
@@ -10,20 +19,49 @@ final class API: Sendable {
     let session: URLSession
     init(port: Int = 4317, session: URLSession = .shared) { base = URL(string: "http://127.0.0.1:\(port)")!; self.session = session }
 
+    private func apiError(_ data: Data, _ response: HTTPURLResponse, fallback: String) -> APIError {
+        let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return APIError(
+            message: body?["error"] as? String ?? fallback,
+            requestId: body?["requestId"] as? String ?? response.value(forHTTPHeaderField: "x-request-id"),
+        )
+    }
+
     private func request<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 900) async throws -> T {
         var req = URLRequest(url: URL(string: path, relativeTo: base)!.absoluteURL, timeoutInterval: timeout)
+        let safePath = req.url?.path ?? path.components(separatedBy: "?").first ?? path
         req.httpMethod = method
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "content-type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            do { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
+            catch {
+                Backend.log("error", "api.request_encoding_failed", fields: ["method": method, "path": safePath], error: error)
+                throw error
+            }
         }
-        let (data, resp) = try await session.data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: req) }
+        catch {
+            Backend.log("error", "api.transport_failed", fields: ["method": method, "path": safePath], error: error)
+            throw error
+        }
+        let http = response as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw APIError(message: msg ?? "HTTP \(code)")
+            let error = http.map { apiError(data, $0, fallback: "HTTP \(code)") } ?? APIError(message: "HTTP \(code)")
+            Backend.log("error", "api.response_failed", fields: [
+                "method": method, "path": safePath, "status": String(code), "requestId": error.requestId ?? "",
+            ], error: error)
+            throw error
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        do { return try JSONDecoder().decode(T.self, from: data) }
+        catch {
+            Backend.log("error", "api.response_decode_failed", fields: [
+                "method": method, "path": safePath, "status": String(code),
+            ], error: error)
+            throw error
+        }
     }
 
     private func prPath(_ p: PendingPr, _ sub: String = "") -> String {
@@ -119,8 +157,25 @@ final class API: Sendable {
     func avatar(login: String, host: String?) async -> Data? {
         var c = URLComponents(url: base.appendingPathComponent("api/avatar"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "login", value: login)] + (host.map { [URLQueryItem(name: "host", value: $0)] } ?? [])
-        guard let url = c.url, let (data, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return data
+        guard let url = c.url else { return nil }
+        do {
+            let (data, response) = try await session.data(from: url)
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            guard status == 200 else {
+                if status != 404 {
+                    let error = http.map { apiError(data, $0, fallback: "HTTP \(status)") } ?? APIError(message: "HTTP \(status)")
+                    Backend.log("warn", "api.avatar_failed", fields: [
+                        "login": login, "host": host ?? "", "status": String(status), "requestId": error.requestId ?? "",
+                    ], error: error)
+                }
+                return nil
+            }
+            return data
+        } catch {
+            Backend.log("warn", "api.avatar_transport_failed", fields: ["login": login, "host": host ?? ""], error: error)
+            return nil
+        }
     }
 
     func auth() async throws -> AuthInfo { try await request("GET", "api/auth") }
@@ -153,8 +208,23 @@ final class API: Sendable {
     func exportConfig() async throws -> String {
         var req = URLRequest(url: base.appendingPathComponent("api/export"), timeoutInterval: 30)
         req.httpMethod = "GET"
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200, let xml = String(data: data, encoding: .utf8) else { throw APIError(message: "Export failed") }
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: req) }
+        catch {
+            Backend.log("error", "api.transport_failed", fields: ["method": "GET", "path": "/api/export"], error: error)
+            throw error
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200, let xml = String(data: data, encoding: .utf8) else {
+            let http = response as? HTTPURLResponse
+            let error = http.map { apiError(data, $0, fallback: "Export failed (HTTP \(status))") }
+                ?? APIError(message: "Export failed (HTTP \(status))")
+            Backend.log("error", "api.response_failed", fields: [
+                "method": "GET", "path": "/api/export", "status": String(status), "requestId": error.requestId ?? "",
+            ], error: error)
+            throw error
+        }
         return xml
     }
     struct ImportSummary: Decodable { let sections: Int; let rules: Int }

@@ -1,6 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 import { gh, withHost } from "./gh.js";
+import { logError, logInfo, logWarn, withLogContext } from "./log.js";
 import { getCommitDiff, getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
 import { addComment, askQuestion, decideStep, clearStepDecisions, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
 import { replyToThread, setThreadResolved } from "./threads.js";
@@ -51,7 +53,10 @@ async function poll() {
     const partial: string[] = [];
     const quiet: PendingPr[] = [];
     const results = await Promise.allSettled(
-      hosts.map((h) => withHost(h, async () => ({ waiting: await listPending(undefined, partial, quiet), involved: await listInvolved().catch(() => null) }))),
+      hosts.map((h) => withHost(h, async () => ({
+        waiting: await listPending(undefined, partial, quiet),
+        involved: await listInvolved().catch((e: unknown) => { logWarn("poll.involved_failed", e, { host: h }); return null; }),
+      }))),
     );
     // A failing extra host must not hide the PRs of the others; only report when every host fails.
     const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
@@ -63,9 +68,11 @@ async function poll() {
     const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${hosts[i]}: ${(r.reason as Error).message}`] : []));
     if (partial.length) failed.push(`${partial.length} PR(s) could not be loaded: ${partial.slice(0, 3).join("; ")}${partial.length > 3 ? "…" : ""}`);
     pendingError = failed.length ? failed.join("\n") : null;
+    if (failed.length) logWarn("poll.partial_failure", undefined, { count: failed.length, details: failed.join(" | ") });
     await applyFilter();
-  } catch (e: any) {
-    pendingError = e.message;
+  } catch (e: unknown) {
+    pendingError = e instanceof Error ? e.message : String(e);
+    logError("poll.failed", e);
     broadcast("prs-error", { error: pendingError });
   }
   polled = true;
@@ -110,7 +117,7 @@ async function avatarFor(login: string, host: string) {
   try {
     u = (await withHost(host, () => gh(["api", `users/${login}`, "--jq", ".avatar_url"]))).trim();
   } catch (e) {
-    console.warn(`[avatar] ${key}: ${e instanceof Error ? e.message : String(e)}`);
+    logWarn("avatar.url_lookup_failed", e, { host, login });
     return null;
   }
   if (!u.startsWith("https://")) return noAvatar();
@@ -119,19 +126,19 @@ async function avatarFor(login: string, host: string) {
     const r = await fetch(u, { signal: AbortSignal.timeout(10_000) });
     if (r.status === 404) return noAvatar();
     if (!r.ok) {
-      console.warn(`[avatar] ${key}: image request returned HTTP ${r.status}`);
+      logWarn("avatar.image_request_failed", undefined, { host, login, status: r.status });
       return null;
     }
     const type = r.headers.get("content-type") ?? "";
     if (!type.startsWith("image/")) {
-      console.warn(`[avatar] ${key}: image request returned ${type || "no content type"}`);
+      logWarn("avatar.invalid_content_type", undefined, { host, login, contentType: type || "missing" });
       return null;
     }
     const img = { type, data: Buffer.from(await r.arrayBuffer()) };
     avatars.set(key, { at: Date.now(), img });
     return img;
   } catch (e) {
-    console.warn(`[avatar] ${key}: ${e instanceof Error ? e.message : String(e)}`);
+    logWarn("avatar.image_fetch_failed", e, { host, login });
     return null;
   }
 }
@@ -198,14 +205,18 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (path === "/api/drafts") return json(res, 200, { drafts: await listDrafts() });
   if (path === "/api/auth") {
-    const [copilot, github, avatarUrl] = await Promise.all([copilotAuth(), currentUser().catch(() => null), currentUserAvatar().catch(() => null)]);
+    const [copilot, github, avatarUrl] = await Promise.all([
+      copilotAuth(),
+      currentUser().catch((e: unknown) => { logWarn("auth.github_user_failed", e); return null; }),
+      currentUserAvatar().catch((e: unknown) => { logWarn("auth.github_avatar_failed", e); return null; }),
+    ]);
     return json(res, 200, { host: config.host, copilot, github, avatarUrl });
   }
   if (path === "/api/auth/logout" && method === "POST") {
-    try { await copilotLogout(); } catch (e) { return json(res, 500, { error: e instanceof Error ? e.message : String(e) }); }
+    await copilotLogout();
     return json(res, 200, { ok: true });
   }
-  if (path === "/api/models") return json(res, 200, { models: await listModels().catch(() => []) });
+  if (path === "/api/models") return json(res, 200, { models: await listModels().catch((e: unknown) => { logError("ai.models_list_failed", e); return []; }) });
   if (path === "/api/rule-sections") {
     const profile = url.searchParams.get("profile") || undefined;
     if (method === "PUT") {
@@ -346,9 +357,17 @@ const HOST_PARAM = /^[a-z0-9.-]+(:\d+)?$/i;
 const server = createServer((req, res) => {
   // PR routes carry ?host= so one backend can serve PRs from several hosts.
   const h = new URL(req.url ?? "/", "http://localhost").searchParams.get("host") ?? "";
-  withHost(HOST_PARAM.test(h) ? h.toLowerCase() : undefined, () => handle(req, res)).catch((e: any) => {
-    console.error(`[${new Date().toISOString()}] ${req.method} ${req.url} failed: ${e?.stack ?? e}`);
-    if (!res.headersSent) json(res, e instanceof HttpError ? e.status : 500, { error: e.message });
+  const requestId = randomUUID();
+  const path = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`).pathname;
+  res.setHeader("x-request-id", requestId);
+  withLogContext({ requestId, method: req.method ?? "UNKNOWN", path }, () =>
+    withHost(HOST_PARAM.test(h) ? h.toLowerCase() : undefined, () => handle(req, res)),
+  ).catch((e: unknown) => {
+    logError("http.request_failed", e, { status: e instanceof HttpError ? e.status : 500 });
+    if (!res.headersSent) json(res, e instanceof HttpError ? e.status : 500, {
+      error: e instanceof Error ? e.message : String(e),
+      requestId,
+    });
     else res.end();
   });
 });
@@ -356,7 +375,7 @@ const server = createServer((req, res) => {
 await applyHost(await loadSettings());
 
 server.listen(config.port, "127.0.0.1", () => {
-  console.log(`Multiverse on http://127.0.0.1:${config.port}  (host ${config.host})`);
+  logInfo("server.started", { address: `127.0.0.1:${config.port}`, host: config.host, message: `Multiverse on http://127.0.0.1:${config.port}` });
   const loop = async () => {
     const s = await loadSettings();
     await applyHost(s);
@@ -369,5 +388,7 @@ server.listen(config.port, "127.0.0.1", () => {
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
-  process.on(sig, () => void stopAi().finally(() => process.exit(0)));
+  process.on(sig, () => void stopAi()
+    .catch((e: unknown) => logError("ai.shutdown_failed", e, { signal: sig }))
+    .finally(() => process.exit(0)));
 }

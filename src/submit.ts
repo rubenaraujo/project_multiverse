@@ -75,7 +75,7 @@ export async function submit(pr: PrRef, draft: Draft, req: SubmitRequest): Promi
     try {
       const f = join(dir, "review.json");
       await writeFile(f, JSON.stringify(payload));
-      await gh(["api", "--method", "POST", `repos/${slug(pr)}/pulls/${pr.number}/reviews`, "--input", f]);
+      await gh(["api", "--include", "--method", "POST", `repos/${slug(pr)}/pulls/${pr.number}/reviews`, "--input", f]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

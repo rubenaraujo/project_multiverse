@@ -4,6 +4,7 @@ import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
 import { currentUser, getChecks, getDiff, getFile, getHeadSha, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
 import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, type Decision, type Walkthrough } from "./walkthrough.js";
+import { logWarn } from "./log.js";
 
 const running = new Set<string>();
 
@@ -222,11 +223,14 @@ ${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`
       const paths = [...new Set(out.steps.flatMap((s) => s.claims.map((c) => c.path)))];
       const files = new Map<string, string[]>();
       await Promise.all(paths.map(async (p) => {
-        try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); } catch (e) { console.error(`[walkthrough ${prKey(pr)}] cannot read ${p}: ${e instanceof Error ? e.message : e}`); }
+        try { files.set(p, (await getFile(pr, p, info.headRefOid)).split("\n")); }
+        catch (e) { logWarn("walkthrough.file_read_failed", e, { pr: prKey(pr), path: p, headSha: info.headRefOid }); }
       }));
       const reasons: string[] = [];
       const w = verifyWalkthrough(out, files, index, { key: prKey(pr), headSha: info.headRefOid }, (r) => reasons.push(r));
-      if (reasons.length) console.error(`[walkthrough ${prKey(pr)}] attempt ${attempt}, ${w.steps.length} steps kept; dropped: ${reasons.slice(0, 12).join(" | ")}`);
+      if (reasons.length) logWarn("walkthrough.references_dropped", undefined, {
+        pr: prKey(pr), attempt, stepsKept: w.steps.length, reasons: reasons.length,
+      });
       if (w.steps.length) {
         await saveWalkthrough(w);
         return w;

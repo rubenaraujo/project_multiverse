@@ -2,13 +2,15 @@ import { cpSync, existsSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { logWarn } from "./log.js";
 
 /** Settings and drafts moved from ~/.pr-review-app when the app was renamed; carry them over once. */
 function defaultDataDir(): string {
   const next = join(homedir(), ".multiverse");
   const old = join(homedir(), ".pr-review-app");
   if (!existsSync(next) && existsSync(old)) {
-    try { renameSync(old, next); } catch { return old; }
+    try { renameSync(old, next); }
+    catch (e) { logWarn("data_directory.migration_failed", e, { from: "legacy", to: "current" }); return old; }
   }
   return next;
 }

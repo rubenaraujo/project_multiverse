@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { getFile, prKey, slug, type PrRef } from "./prs.js";
 import { effectiveSettings, loadSettings } from "./settings.js";
 import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, type ValidateOutput, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
+import { logWarn } from "./log.js";
 
 // An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
 if (process.env.PR_REVIEW_USE_ENV_CLI !== "1") delete process.env.COPILOT_CLI_PATH;
@@ -31,6 +32,7 @@ export async function copilotAuth(): Promise<{ isAuthenticated: boolean; login?:
     await c.start();
     return await c.getAuthStatus();
   } catch (e) {
+    logWarn("ai.auth_status_failed", e);
     return { isAuthenticated: false, statusMessage: e instanceof Error ? e.message : String(e) };
   }
 }
@@ -46,6 +48,11 @@ export async function stopAi() {
   await client?.stop();
   client = undefined;
   sessions.clear();
+}
+
+async function deleteSession(c: CopilotClient, sessionId: string): Promise<void> {
+  try { await c.deleteSession(sessionId); }
+  catch (e) { logWarn("ai.session_cleanup_failed", e, { sessionId }); }
 }
 
 function sessionConfig(pr: PrRef, headSha: string, systemPrompt: string, workingDirectory: string, model: string, numbered = false) {
@@ -127,7 +134,8 @@ export async function generateDraft(
   } catch (e) {
     // No draft will point at this session, so do not leave it running or remembered.
     sessions.delete(session.sessionId);
-    await session.abort().catch(() => {});
+    try { await session.abort(); }
+    catch (cleanupError) { logWarn("ai.session_abort_failed", cleanupError, { sessionId: session.sessionId }); }
     throw e;
   } finally {
     off();
@@ -168,7 +176,7 @@ export async function polishComment(pr: PrRef, headSha: string, prompt: string):
   try {
     return PolishSchema.parse(await session.sendAndWait({ prompt }, PolishSchema, 3 * 60_000));
   } finally {
-    await c.deleteSession(session.sessionId).catch(() => {});
+    await deleteSession(c, session.sessionId);
   }
 }
 
@@ -181,7 +189,7 @@ export async function validateComment(pr: PrRef, headSha: string, prompt: string
   try {
     return ValidateSchema.parse(await session.sendAndWait({ prompt }, ValidateSchema, 3 * 60_000));
   } finally {
-    await c.deleteSession(session.sessionId).catch(() => {});
+    await deleteSession(c, session.sessionId);
   }
 }
 
@@ -195,7 +203,7 @@ export async function suggestThreadReply(pr: PrRef, headSha: string, prompt: str
     const out = ReplySchema.parse(await session.sendAndWait({ prompt }, ReplySchema, 3 * 60_000));
     return out;
   } finally {
-    await c.deleteSession(session.sessionId).catch(() => {});
+    await deleteSession(c, session.sessionId);
   }
 }
 
@@ -210,6 +218,6 @@ export async function generateWalkthrough(pr: PrRef, headSha: string, prompt: st
     return WalkthroughSchema.parse(await session.sendAndWait({ prompt }, WalkthroughSchema, REVIEW_TIMEOUT));
   } finally {
     off();
-    await c.deleteSession(session.sessionId).catch(() => {});
+    await deleteSession(c, session.sessionId);
   }
 }

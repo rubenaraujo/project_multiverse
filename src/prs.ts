@@ -1,6 +1,7 @@
 import { gh, ghJson, graphql, hostNow, withHost } from "./gh.js";
 import { loadSettings, type Sources } from "./settings.js";
 import { config } from "./config.js";
+import { logWarn } from "./log.js";
 
 export interface PendingPr {
   repo: string;
@@ -160,7 +161,8 @@ async function search(args: string[], limit: number): Promise<{ repo: string; nu
 const inOrgs = (repo: string, orgs: string[]) => !orgs.length || orgs.includes(repo.split("/")[0].toLowerCase());
 
 async function myTeams(): Promise<string[]> {
-  const out = await gh(["api", "user/teams", "--paginate", "--jq", '.[] | "\\(.organization.login)/\\(.slug)"']).catch(() => "");
+  const out = await gh(["api", "user/teams", "--paginate", "--jq", '.[] | "\\(.organization.login)/\\(.slug)"'])
+    .catch((e: unknown) => { logWarn("prs.team_lookup_failed", e, { host: hostNow() }); return ""; });
   return out.split("\n").map((l) => l.trim()).filter(Boolean);
 }
 

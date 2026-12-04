@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
+import { logError } from "./log.js";
 
 export interface Instruction {
   id: string;
@@ -250,9 +251,17 @@ export function sanitize(raw: any): Settings {
 }
 
 export async function loadSettings(): Promise<Settings> {
+  let contents: string;
   try {
-    return sanitize(JSON.parse(await readFile(file(), "utf8")));
-  } catch {
+    contents = await readFile(file(), "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return sanitize({});
+    logError("settings.read_failed", e);
+    return sanitize({});
+  }
+  try { return sanitize(JSON.parse(contents)); }
+  catch (e) {
+    logError("settings.parse_failed", e);
     return sanitize({});
   }
 }

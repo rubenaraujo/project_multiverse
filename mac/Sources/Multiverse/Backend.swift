@@ -5,6 +5,12 @@ import Foundation
 final class Backend {
     private var process: Process?
     private(set) var log = ""
+    private var stopRequested = false
+    private let processStateLock = NSLock()
+    private let outputLock = NSLock()
+    private var outputBuffer = Data()
+    private static let logLock = NSLock()
+    private static let maxLogSize: Int64 = 5 * 1024 * 1024
 
     static func projectDir() -> String? {
         if let env = ProcessInfo.processInfo.environment["PR_REVIEW_HOME"] { return env }
@@ -33,39 +39,108 @@ final class Backend {
         return base.appendingPathComponent("logs/backend.log")
     }
 
-    /// Lets the app itself (for example the updater) write to the same log as the backend.
-    nonisolated static func appendLog(_ line: String) {
+    nonisolated static func log(_ level: String, _ event: String, fields: [String: String] = [:], error: Error? = nil) {
+        var record: [String: Any] = [
+            "timestamp": ISO8601DateFormatter().string(from: Date()),
+            "level": level,
+            "source": "app",
+            "event": event,
+        ]
+        for (key, value) in fields { record[key] = redact(value) }
+        if let error {
+            let nsError = error as NSError
+            record["error"] = [
+                "type": String(describing: type(of: error)),
+                "domain": nsError.domain,
+                "code": nsError.code,
+                "message": redact(nsError.localizedDescription),
+            ] as [String: Any]
+        }
+        guard let json = try? JSONSerialization.data(withJSONObject: record) else {
+            NSLog("Multiverse could not encode a diagnostics log entry")
+            return
+        }
+        var data = json
+        data.append(0x0A)
+        append(data)
+    }
+
+    nonisolated private static func redact(_ value: String) -> String {
+        let patterns = [
+            #"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"#,
+            #"(?i)\b(Bearer\s+)\S+"#,
+        ]
+        return patterns.reduce(value) { result, pattern in
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { return result }
+            return regex.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "[REDACTED]")
+        }
+    }
+
+    private func setStopRequested(_ value: Bool) {
+        processStateLock.lock()
+        defer { processStateLock.unlock() }
+        stopRequested = value
+    }
+
+    private func wasStopRequested() -> Bool {
+        processStateLock.lock()
+        defer { processStateLock.unlock() }
+        return stopRequested
+    }
+
+    nonisolated private static func append(_ data: Data) {
+        guard !data.isEmpty else { return }
+        logLock.lock()
+        defer { logLock.unlock() }
         let fm = FileManager.default
         let url = logFile
-        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
-        guard let h = try? FileHandle(forWritingTo: url) else { return }
-        defer { try? h.close() }
-        _ = try? h.seekToEnd()
-        try? h.write(contentsOf: Data("[\(ISO8601DateFormatter().string(from: Date()))] app: \(line)\n".utf8))
+        do {
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if fm.fileExists(atPath: url.path),
+               let size = (try fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value,
+               size + Int64(data.count) > maxLogSize {
+                let previous = url.appendingPathExtension("1")
+                if fm.fileExists(atPath: previous.path) { try fm.removeItem(at: previous) }
+                try fm.moveItem(at: url, to: previous)
+            }
+
+            if !fm.fileExists(atPath: url.path) {
+                fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            }
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+        } catch {
+            NSLog("Multiverse could not write diagnostics log: %@", error.localizedDescription)
+        }
+    }
+
+    private func appendBackendOutput(_ data: Data) {
+        outputLock.lock()
+        defer { outputLock.unlock() }
+        outputBuffer.append(data)
+        while let newline = outputBuffer.firstIndex(of: 0x0A) {
+            let count = outputBuffer.distance(from: outputBuffer.startIndex, to: newline) + 1
+            Backend.append(Data(outputBuffer.prefix(count)))
+            outputBuffer.removeFirst(count)
+        }
+    }
+
+    private func flushBackendOutput() {
+        outputLock.lock()
+        defer { outputLock.unlock() }
+        if !outputBuffer.isEmpty {
+            Backend.append(outputBuffer)
+            outputBuffer.removeAll()
+        }
     }
 
     static func openLogs() {
         guard FileManager.default.fileExists(atPath: logFile.path) else { return }
         let console = URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")
         NSWorkspace.shared.open([logFile], withApplicationAt: console, configuration: NSWorkspace.OpenConfiguration())
-    }
-
-    private func openLogFile() -> FileHandle? {
-        let fm = FileManager.default
-        let url = Backend.logFile
-        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Keep one previous run so a crash is still readable after a restart.
-        if let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int), size > 1_000_000 {
-            try? fm.removeItem(at: url.appendingPathExtension("1"))
-            try? fm.moveItem(at: url, to: url.appendingPathExtension("1"))
-        }
-        if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
-        guard let h = try? FileHandle(forWritingTo: url) else { return nil }
-        _ = try? h.seekToEnd()
-        let stamp = ISO8601DateFormatter().string(from: Date())
-        try? h.write(contentsOf: Data("\n--- Multiverse backend started \(stamp) ---\n".utf8))
-        return h
     }
 
     func start() throws {
@@ -82,16 +157,35 @@ final class Backend {
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
-        let file = openLogFile()
+        setStopRequested(false)
+        p.terminationHandler = { [weak self] process in
+            let intentional = self?.wasStopRequested() ?? false
+            Self.log(intentional || process.terminationStatus == 0 ? "info" : "error", "backend.process_terminated", fields: [
+                "status": String(process.terminationStatus),
+                "reason": String(describing: process.terminationReason),
+                "intentional": intentional ? "true" : "false",
+            ])
+        }
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let data = h.availableData
-            if !data.isEmpty { try? file?.write(contentsOf: data) }
+            guard !data.isEmpty else {
+                self?.flushBackendOutput()
+                h.readabilityHandler = nil
+                return
+            }
+            self?.appendBackendOutput(data)
             let s = String(decoding: data, as: UTF8.self)
             if !s.isEmpty { self?.log = String(((self?.log ?? "") + s).suffix(4000)) }
         }
         try p.run()
         process = p
+        Self.log("info", "backend.started", fields: ["node": URL(fileURLWithPath: node).lastPathComponent])
     }
 
-    func stop() { process?.terminate(); process = nil }
+    func stop() {
+        setStopRequested(true)
+        process?.terminate()
+        process = nil
+        Self.log("info", "backend.stopped")
+    }
 }

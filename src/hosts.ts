@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { config } from "./config.js";
 import type { Settings } from "./settings.js";
+import { logError, logWarn } from "./log.js";
 
 export interface GhHost {
   host: string;
@@ -13,7 +14,12 @@ export function listHosts(): Promise<GhHost[]> {
   const env = { ...process.env };
   delete env.GH_HOST;
   return new Promise((resolve) => {
-    execFile("gh", ["auth", "status", "--json", "hosts"], { env }, (_err, stdout) => {
+    execFile("gh", ["auth", "status", "--json", "hosts"], { env }, (err, stdout) => {
+      if (err) {
+        logError("gh.auth_hosts_failed", err, { command: "gh auth status" });
+        resolve([]);
+        return;
+      }
       try {
         const hosts = JSON.parse(stdout).hosts as Record<string, any[]>;
         resolve(
@@ -21,7 +27,8 @@ export function listHosts(): Promise<GhHost[]> {
             .filter((h) => h.state === "success")
             .map((h) => ({ host: h.host, login: h.login, active: !!h.active })),
         );
-      } catch {
+      } catch (e) {
+        logWarn("gh.auth_hosts_parse_failed", e, { command: "gh auth status" });
         resolve([]);
       }
     });

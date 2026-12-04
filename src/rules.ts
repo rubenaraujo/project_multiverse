@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.js";
+import { logWarn } from "./log.js";
 
 // Only these skill files are editable from the app.
 export const RULE_FILES = {
@@ -93,7 +94,8 @@ export async function readRulesMarkdown(profileId?: string): Promise<string> {
   if (profileId) {
     try {
       return await readFile(profileFile(profileId), "utf8");
-    } catch {
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") logWarn("rules.profile_read_failed", e, { profileId });
       // fall back to the global rules
     }
   }

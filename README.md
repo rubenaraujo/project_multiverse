@@ -20,7 +20,7 @@ Requires macOS 14+ on Apple Silicon (the Liquid Glass look needs macOS 26; older
 2. Download `Multiverse-<version>.dmg` from the Releases page, open it and drag **Multiverse** to **Applications**.
 3. The app is ad-hoc signed, not notarized. On first launch right-click → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Multiverse.app`.
 
-The DMG is self-contained: the backend, the review skill and its dependencies are inside the app. Your rules edits, drafts and settings live in `~/.multiverse` (the rules are seeded from the bundled skill on first run and kept across updates). Backend logs go to `~/.multiverse/logs/backend.log` (rotated at 1 MB): Help → Show Logs (⇧⌘L) opens them in Console, Reveal Logs in Finder shows the file. To update, replace the app; to uninstall, delete it and optionally `~/.multiverse`.
+The DMG is self-contained: the backend, the review skill and its dependencies are inside the app. Your rules edits, drafts and settings live in `~/.multiverse` (the rules are seeded from the bundled skill on first run and kept across updates). Structured backend and app logs go to `~/.multiverse/logs/backend.log` (rotated at about 5 MB, with one previous file kept). UI errors include a request ID that can be matched to the backend log. Request bodies are not logged, and common GitHub token formats are redacted. Help → Show Logs (⇧⌘L) opens the log in Console; Reveal Logs in Finder shows the file. To update, replace the app; to uninstall, delete it and optionally `~/.multiverse`.
 
 ## Run from source
 

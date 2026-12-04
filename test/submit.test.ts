@@ -56,6 +56,7 @@ test("live submit posts one review with accepted comments and freezes them", asy
   assert.equal(r.dryRun, false);
   const post = (await sb.calls()).find((c) => c.args.includes("--method"))!;
   assert.ok(post.args.includes("repos/acme/shop/pulls/7/reviews"));
+  assert.ok(post.args.includes("--include"));
   const sent = JSON.parse(post.input!);
   assert.equal(sent.event, "COMMENT");
   assert.equal(sent.commit_id, "abc1234def");
@@ -181,6 +182,25 @@ test("gh failures surface as errors and leave comments unposted", async () => {
   const d = draft();
   await assert.rejects(submit(pr, d, { event: "COMMENT" }), /HTTP 422/);
   assert.equal(d.comments[0].status, "accepted");
+});
+
+test("GitHub review validation failures include safe response details", async () => {
+  await sb.routes([
+    { match: "headRefOid", stdout: "abc1234def\n" },
+    {
+      match: "--method POST",
+      stdout: "HTTP/2 422 Unprocessable Entity\r\nx-github-request-id: GH-123\r\n\r\n" +
+        JSON.stringify({ message: "Validation Failed", errors: [{ field: "line", code: "invalid" }] }),
+      stderr: "gh: Unprocessable Entity (HTTP 422)",
+      code: 1,
+    },
+  ]);
+  await assert.rejects(submit(pr, draft(), { event: "COMMENT" }), (error: Error) => {
+    assert.match(error.message, /Validation Failed/);
+    assert.match(error.message, /line: invalid/);
+    assert.match(error.message, /GH-123/);
+    return true;
+  });
 });
 
 test("stale draft saved earlier is untouched by a failed submit", async () => {

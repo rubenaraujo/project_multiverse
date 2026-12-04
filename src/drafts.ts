@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
 import type { DraftOutput } from "./prompt.js";
 import { indexDiff, isLineInDiff } from "./diff.js";
+import { logError, logWarn } from "./log.js";
 
 export type CommentStatus = "pending" | "accepted" | "dropped" | "posted";
 
@@ -56,7 +57,8 @@ const file = (key: string) => join(config.dataDir, "drafts", `${key.replace(/[^\
 export async function loadDraft(key: string): Promise<Draft | null> {
   try {
     return JSON.parse(await readFile(file(key), "utf8")) as Draft;
-  } catch {
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") logError("draft.load_failed", e, { draft: key });
     return null;
   }
 }
@@ -131,7 +133,13 @@ export interface DraftInfo {
 /** Light summary of every saved draft, so the list can show which PRs already have a review. */
 export async function listDrafts(): Promise<DraftInfo[]> {
   const dir = join(config.dataDir, "drafts");
-  const names = await readdir(dir).catch(() => [] as string[]);
+  let names: string[];
+  try { names = await readdir(dir); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    logError("draft.list_failed", e);
+    return [];
+  }
   const out: DraftInfo[] = [];
   for (const n of names) {
     if (!n.endsWith(".json")) continue;
@@ -142,8 +150,8 @@ export async function listDrafts(): Promise<DraftInfo[]> {
         accepted: d.comments.filter((c) => c.status === "accepted").length,
         posted: d.comments.filter((c) => c.status === "posted").length,
       });
-    } catch {
-      // ignore unreadable draft files
+    } catch (e) {
+      logWarn("draft.list_entry_unreadable", e, { file: n });
     }
   }
   return out;
@@ -217,7 +225,10 @@ export async function discardAiReview(key: string): Promise<Draft | null> {
   if (!d) return null;
   const manual = d.comments.filter((c) => c.manual);
   if (!manual.length) {
-    await unlink(file(key)).catch(() => {});
+    try { await unlink(file(key)); }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
     return null;
   }
   const kept: Draft = { ...d, sessionId: "", summary: "", considered: 0, dropped: 0, skimmed: [], comments: manual, chat: [] };

@@ -29,6 +29,11 @@ private func pr(_ repo: String, _ n: Int, title: String = "T", author: String = 
         #expect(s.toast == "Failed" && s.toastSticky)
     }
 
+    @Test func apiErrorsExposeTheirRequestIdForLogCorrelation() {
+        let error = APIError(message: "Validation Failed", requestId: "GH-123")
+        #expect(error.localizedDescription == "Validation Failed (Request ID: GH-123)")
+    }
+
     @Test func sortsByRepoThenNumberByDefault() {
         let s = store([pr("b/x", 1), pr("a/y", 9), pr("a/y", 2)])
         #expect(s.visiblePrs.map(\.id) == ["a/y#2", "a/y#9", "b/x#1"])

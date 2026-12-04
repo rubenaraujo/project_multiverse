@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.26.3]
+
+- Diagnostics: add structured, correlated app/backend logs, redact common credentials, capture GitHub review validation details, and log updater installation steps.
+
 ## [1.26.2]
 
 - Ask AI: show the submitted question immediately while the response is being generated, and restore it to the input if the request fails.

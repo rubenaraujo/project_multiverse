@@ -70,16 +70,20 @@ final class Updater {
         switch state { case .checking, .downloading: return; default: break }
         guard canInstall else { state = .failed("This is a development build; updates only apply to the installed app."); return }
         state = .checking
-        Backend.appendLog("update check started (version \(Self.version), \(automatic ? "automatic" : "manual"), repo \(Self.repo))")
+        Backend.log("info", "updater.check_started", fields: [
+            "version": Self.version,
+            "mode": automatic ? "automatic" : "manual",
+            "repository": Self.repo,
+        ])
         do {
             let latest = try await Self.latestTag()
-            Backend.appendLog("latest release is \(latest)")
+            Backend.log("info", "updater.latest_release", fields: ["version": latest])
             lastChecked = .now
             guard Self.isNewer(latest, than: Self.version) else { state = .upToDate; return }
             if case .ready(let v) = state, v == latest { return }
             try await download(tag: latest)
         } catch {
-            Backend.appendLog("update failed: \(error.localizedDescription)")
+            Backend.log("error", "updater.check_failed", error: error)
             let hint = await Self.diagnose(error.localizedDescription)
             state = .failed(hint ?? error.localizedDescription)
         }
@@ -90,23 +94,66 @@ final class Updater {
         guard let staged, readyVersion != nil else { return }
         let target = Self.appURL.path
         let script = """
-        while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.3; done
-        for i in $(seq 1 40); do lsof -ti tcp:4317 >/dev/null 2>&1 || break; sleep 0.5; done
-        new="\(target).new"; old="\(target).old"
-        rm -rf "$new" "$old"
-        if ditto "\(staged.path)/Multiverse.app" "$new" && xattr -cr "$new" && { [ ! -e "\(target)" ] || mv "\(target)" "$old"; }; then
-          if mv "$new" "\(target)"; then rm -rf "$old"; else rm -rf "$new"; [ -e "$old" ] && mv "$old" "\(target)"; fi
-        else
-          rm -rf "$new"
+        pid="$1"; target="$2"; stage="$3"; log_file="$4"
+        update_dir="${stage%/*}"
+        log_step() {
+          printf '{"timestamp":"%s","level":"%s","source":"app","event":"updater.install_step","step":"%s","exitCode":%s}\\n' \
+            "$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$2" "$3" >> "$log_file"
+        }
+        run_step() {
+          step="$1"; shift
+          "$@" >/dev/null 2>/dev/null
+          status=$?
+          level=info
+          [ "$status" -eq 0 ] || level=error
+          log_step "$level" "$step" "$status"
+          return "$status"
+        }
+        reopen_and_clean() {
+          if [ -e "$target" ]; then run_step reopen_previous /usr/bin/open "$target" || true; fi
+          run_step cleanup_staging /bin/rm -rf "$update_dir" || true
+        }
+
+        while /bin/kill -0 "$pid" 2>/dev/null; do /bin/sleep 0.3; done
+        for i in $(/usr/bin/seq 1 40); do /usr/sbin/lsof -ti tcp:4317 >/dev/null 2>&1 || break; /bin/sleep 0.5; done
+        new="$target.new"; old="$target.old"
+        if ! run_step clear_previous_stage /bin/rm -rf "$new" "$old"; then reopen_and_clean; exit 1; fi
+        if ! run_step copy_update /usr/bin/ditto "$stage/Multiverse.app" "$new"; then
+          run_step cleanup_partial_update /bin/rm -rf "$new" || true
+          reopen_and_clean; exit 1
         fi
-        open "\(target)"
-        rm -rf "\(staged.deletingLastPathComponent().path)"
+        if ! run_step clear_quarantine /usr/bin/xattr -cr "$new"; then
+          run_step cleanup_partial_update /bin/rm -rf "$new" || true
+          reopen_and_clean; exit 1
+        fi
+        if [ -e "$target" ] && ! run_step preserve_previous /bin/mv "$target" "$old"; then
+          run_step cleanup_partial_update /bin/rm -rf "$new" || true
+          reopen_and_clean; exit 1
+        fi
+        if ! run_step install_update /bin/mv "$new" "$target"; then
+          if [ -e "$old" ]; then run_step restore_previous /bin/mv "$old" "$target" || true; fi
+          run_step cleanup_partial_update /bin/rm -rf "$new" || true
+          reopen_and_clean; exit 1
+        fi
+        if [ -e "$old" ]; then run_step remove_previous /bin/rm -rf "$old" || true; fi
+        if ! run_step open_updated /usr/bin/open "$target"; then exit 1; fi
+        run_step cleanup_staging /bin/rm -rf "$update_dir" || true
         """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", script]
+        p.arguments = [
+            "-c", script, "multiverse-updater",
+            String(ProcessInfo.processInfo.processIdentifier),
+            target, staged.path, Backend.logFile.path,
+        ]
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { state = .failed(error.localizedDescription); return }
+        do { try p.run() }
+        catch {
+            Backend.log("error", "updater.install_process_start_failed", error: error)
+            state = .failed(error.localizedDescription)
+            return
+        }
+        Backend.log("info", "updater.install_handoff", fields: ["version": readyVersion ?? "unknown"])
         Delegate.allowTermination = true
         NSApp.terminate(nil)
     }
@@ -146,10 +193,12 @@ final class Updater {
             try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
             _ = try await Self.run("/usr/bin/ditto", [mount.appendingPathComponent("Multiverse.app").path, stage.appendingPathComponent("Multiverse.app").path])
         } catch {
-            _ = try? await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+            do { _ = try await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+            catch { Backend.log("warn", "updater.mount_cleanup_failed", error: error) }
             throw error
         }
-        _ = try? await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+        do { _ = try await Self.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+        catch { Backend.log("warn", "updater.mount_cleanup_failed", error: error) }
         staged = stage
         state = .ready(v)
         notifyReady(v)
@@ -177,13 +226,13 @@ final class Updater {
         let m = message.lowercased()
         guard m.contains("not found") || m.contains("404") || m.contains("could not resolve") || m.contains("authenticat") else { return nil }
         let status = (try? await gh(["auth", "status", "--hostname", "github.com"])) ?? "gh auth status failed"
-        Backend.appendLog("gh auth status (github.com): \(status.trimmingCharacters(in: .whitespacesAndNewlines))")
         let signedIn = !status.lowercased().contains("not logged") && status != "gh auth status failed" && !status.lowercased().contains("failed")
+        Backend.log("info", "updater.auth_diagnostic", fields: ["githubCliAuthenticated": signedIn ? "true" : "false"])
         if !signedIn {
             return "gh is not signed in to github.com. Run `gh auth login --hostname github.com` in a terminal, then check again."
         }
         let repoVisible = (try? await gh(["repo", "view", repo, "--json", "name"])) != nil
-        Backend.appendLog("gh repo view \(repo): \(repoVisible ? "visible" : "not visible")")
+        Backend.log("info", "updater.repository_diagnostic", fields: ["repository": repo, "visible": repoVisible ? "true" : "false"])
         return repoVisible
             ? "The release was not found even though the repository is visible. See Help → Show Logs."
             : "Your github.com account cannot see \(repo). Ask the owner for access, and make sure `gh auth status --hostname github.com` shows the right account."
@@ -192,7 +241,7 @@ final class Updater {
     private static func gh(_ args: [String]) async throws -> String {
         guard let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first(where: { FileManager.default.isExecutableFile(atPath: $0) })
         else {
-            Backend.appendLog("gh not found in /opt/homebrew/bin or /usr/local/bin")
+            Backend.log("error", "updater.gh_not_found")
             throw UpdateError("The GitHub CLI (gh) is needed to check for updates. Install it and run `gh auth login`.")
         }
         return try await run(path, args, env: ["GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1"])
@@ -206,15 +255,24 @@ final class Updater {
             p.environment = ProcessInfo.processInfo.environment.merging(env) { $1 }
             let out = Pipe(), err = Pipe()
             p.standardOutput = out; p.standardError = err
-            Backend.appendLog("run \((exe as NSString).lastPathComponent) \(args.joined(separator: " "))")
-            try p.run()
+            let command = "\((exe as NSString).lastPathComponent) \(args.first ?? "")"
+            Backend.log("info", "updater.command_started", fields: ["command": command])
+            do { try p.run() }
+            catch {
+                Backend.log("error", "updater.command_start_failed", fields: ["command": command], error: error)
+                throw error
+            }
             let data = out.fileHandleForReading.readDataToEndOfFile()
             let errData = err.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
             guard p.terminationStatus == 0 else {
                 let msg = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                Backend.appendLog("exit \(p.terminationStatus): \(msg.isEmpty ? "(no output)" : msg)")
-                throw UpdateError(msg.isEmpty ? "\((exe as NSString).lastPathComponent) failed." : msg)
+                let failure = UpdateError(msg.isEmpty ? "\(command) failed." : msg)
+                Backend.log("error", "updater.command_failed", fields: [
+                    "command": command,
+                    "exitCode": String(p.terminationStatus),
+                ], error: failure)
+                throw failure
             }
             return String(decoding: data, as: UTF8.self)
         }.value

@@ -155,7 +155,10 @@ test("manual comment lifecycle: add, patch, delete, with validation", async () =
   const patched = await call("PATCH", `/api/pr/acme/shop/5/comments/${c.id}`, { status: "accepted", body: "edited" }, same());
   assert.equal(patched.body.comment.status, "accepted");
   assert.equal(patched.body.comment.edited, true);
-  assert.equal((await call("PATCH", "/api/pr/acme/shop/5/comments/nope", { status: "dropped" }, same())).status, 500);
+  const failed = await call("PATCH", "/api/pr/acme/shop/5/comments/nope", { status: "dropped" }, same());
+  assert.equal(failed.status, 500);
+  assert.match(failed.body.requestId, /^[0-9a-f-]{36}$/);
+  assert.equal(failed.headers["x-request-id"], failed.body.requestId);
   assert.equal((await call("PATCH", "/api/pr/acme/shop/6/comments/x", {}, same())).status, 404);
   assert.equal((await get("/api/drafts")).body.drafts.some((x: any) => x.key === "acme/shop#5"), true);
   assert.deepEqual((await call("DELETE", `/api/pr/acme/shop/5/comments/${c.id}`, undefined, same())).body.draft.comments, []);

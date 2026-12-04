@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.js";
 import type { DiffIndex } from "./diff.js";
+import { logWarn } from "./log.js";
 
 export const WalkthroughSchema = z.object({
   overview: z.string().describe("Two sentences: what the PR makes possible and how the pieces fit together"),
@@ -100,7 +101,8 @@ const file = (key: string, sha: string) => join(config.dataDir, "walkthroughs", 
 export async function loadWalkthrough(key: string, sha: string): Promise<Walkthrough | null> {
   try {
     return JSON.parse(await readFile(file(key, sha), "utf8")) as Walkthrough;
-  } catch {
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") logWarn("walkthrough.load_failed", e, { pr: key, headSha: sha });
     return null;
   }
 }

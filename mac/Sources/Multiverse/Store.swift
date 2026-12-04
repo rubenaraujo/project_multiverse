@@ -219,7 +219,12 @@ final class Store {
     func boot() async {
         restoreSnapshot()
         if !(await api.ping()) {
-            do { try backend.start() } catch { fatal = error.localizedDescription; return }
+            do { try backend.start() }
+            catch {
+                Backend.log("error", "backend.start_failed", error: error)
+                fatal = error.localizedDescription
+                return
+            }
             var ok = false
             for _ in 0..<60 {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -255,8 +260,18 @@ final class Store {
         let hostChanged = auth?.host != a.host || auth?.github != a.github
         auth = a
         if hostChanged { avatar = nil }
-        if avatar == nil, let u = a.avatarUrl.flatMap(URL.init(string:)),
-           let (data, _) = try? await URLSession.shared.data(from: u) { avatar = NSImage(data: data) }
+        if avatar == nil, let u = a.avatarUrl.flatMap(URL.init(string:)) {
+            do {
+                let (data, response) = try await URLSession.shared.data(from: u)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if status == 200 {
+                    avatar = NSImage(data: data)
+                    if avatar == nil { Backend.log("warn", "auth.avatar_decode_failed", fields: ["host": a.host]) }
+                } else {
+                    Backend.log("warn", "auth.avatar_request_failed", fields: ["host": a.host, "status": String(status)])
+                }
+            } catch { Backend.log("warn", "auth.avatar_request_failed", fields: ["host": a.host], error: error) }
+        }
     }
 
     func logout() async {
@@ -290,11 +305,21 @@ final class Store {
 
     private static func loadJSON<T: Decodable>(_ key: String) -> [String: T] {
         guard let s = UserDefaults.standard.string(forKey: key), let d = s.data(using: .utf8) else { return [:] }
-        return (try? JSONDecoder().decode([String: T].self, from: d)) ?? [:]
+        do { return try JSONDecoder().decode([String: T].self, from: d) }
+        catch {
+            Backend.log("warn", "preferences.decode_failed", fields: ["key": key], error: error)
+            return [:]
+        }
     }
 
     private static func saveJSON<T: Encodable>(_ value: T, key: String) {
-        if let d = try? JSONEncoder().encode(value), let s = String(data: d, encoding: .utf8) { UserDefaults.standard.set(s, forKey: key) }
+        do {
+            let d = try JSONEncoder().encode(value)
+            guard let s = String(data: d, encoding: .utf8) else {
+                throw APIError(message: "Preferences could not be encoded as UTF-8")
+            }
+            UserDefaults.standard.set(s, forKey: key)
+        } catch { Backend.log("error", "preferences.save_failed", fields: ["key": key], error: error) }
     }
 
     func isHidden(_ p: PendingPr, now: Date = Date()) -> Bool {
@@ -331,19 +356,26 @@ final class Store {
     private func saveSnapshot() {
         guard backendUp, !(prs.isEmpty && others.isEmpty) else { return }
         let snap = Snapshot(prs: prs, others: others, savedAt: Date())
-        Task.detached(priority: .utility) { try? JSONEncoder().encode(snap).write(to: Self.snapshotURL, options: .atomic) }
+        Task.detached(priority: .utility) {
+            do { try JSONEncoder().encode(snap).write(to: Self.snapshotURL, options: .atomic) }
+            catch { Backend.log("warn", "cache.snapshot_write_failed", error: error) }
+        }
     }
 
     /// Shows the list from the last session at once; the real one replaces it as soon as the backend answers.
     private func restoreSnapshot() {
-        guard prs.isEmpty, others.isEmpty, let data = try? Data(contentsOf: Self.snapshotURL),
-              let snap = try? JSONDecoder().decode(Snapshot.self, from: data), !(snap.prs.isEmpty && snap.others.isEmpty) else { return }
-        prs = snap.prs.filter { !isHidden($0) }
-        others = snap.others
-        lastUpdated = snap.savedAt
-        startup = nil
-        loadedPrs = true
-        updateBadge()
+        guard prs.isEmpty, others.isEmpty, FileManager.default.fileExists(atPath: Self.snapshotURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: Self.snapshotURL)
+            let snap = try JSONDecoder().decode(Snapshot.self, from: data)
+            guard !(snap.prs.isEmpty && snap.others.isEmpty) else { return }
+            prs = snap.prs.filter { !isHidden($0) }
+            others = snap.others
+            lastUpdated = snap.savedAt
+            startup = nil
+            loadedPrs = true
+            updateBadge()
+        } catch { Backend.log("warn", "cache.snapshot_load_failed", error: error) }
     }
 
     func setPrs(_ new: [PendingPr], others more: [PendingPr]?) {
@@ -373,6 +405,9 @@ final class Store {
                 failures = 0
             } catch {
                 failures = min(failures + 1, 5)
+                if failures == 1 || failures == 5 {
+                    Backend.log("warn", "events.stream_disconnected", fields: ["retry": String(failures)], error: error)
+                }
             }
             try? await Task.sleep(for: .seconds(Double(3 * max(failures, 1))))
         }
@@ -382,11 +417,22 @@ final class Store {
         let dec = JSONDecoder()
         switch event {
         case "prs":
-            if let r = try? dec.decode(PrsResponse.self, from: data) { setPrs(r.prs, others: r.others); prsError = nil; loadedPrs = true }
+            do {
+                let r = try dec.decode(PrsResponse.self, from: data)
+                setPrs(r.prs, others: r.others); prsError = nil; loadedPrs = true
+            } catch { Backend.log("error", "events.decode_failed", fields: ["event": event, "bytes": String(data.count)], error: error) }
         case "prs-error":
-            if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] { prsError = o["error"] as? String; loadedPrs = true }
+            do {
+                guard let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    throw APIError(message: "Invalid prs-error event payload")
+                }
+                prsError = o["error"] as? String; loadedPrs = true
+            } catch { Backend.log("error", "events.decode_failed", fields: ["event": event, "bytes": String(data.count)], error: error) }
         case "progress":
-            guard let m = try? dec.decode(ProgressMessage.self, from: data), states[m.key] != nil else { return }
+            let m: ProgressMessage
+            do { m = try dec.decode(ProgressMessage.self, from: data) }
+            catch { Backend.log("error", "events.decode_failed", fields: ["event": event, "bytes": String(data.count)], error: error); return }
+            guard states[m.key] != nil else { return }
             switch m.event.type {
             case "delta": states[m.key]?.progress = String((state(m.key).progress + m.event.text).suffix(300)); states[m.key]?.step = "Writing comments"
             case "tool":
