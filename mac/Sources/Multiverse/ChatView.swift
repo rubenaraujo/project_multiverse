@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatView: View {
     @Environment(Store.self) private var store
     @State private var question = ""
+    @State private var pendingMessage: PendingChatMessage?
 
     var body: some View {
         if let d = store.draft {
@@ -15,7 +16,7 @@ struct ChatView: View {
                                     Text("Ask anything about this PR or the proposed comments. The AI keeps the context of the review.")
                                         .foregroundStyle(Theme.muted)
                                     ForEach(["Summarize this PR in a few lines", "What are the riskiest changes?", "Is anything missing, such as tests or docs?"], id: \.self) { q in
-                                        Button { Task { await store.ask(q) } } label: { Label(q, systemImage: "sparkles") }
+                                        Button { ask(q, chatCount: d.chat.count) } label: { Label(q, systemImage: "sparkles") }
                                             .buttonStyle(.bordered).disabled(store.asking)
                                     }
                                 }
@@ -28,22 +29,37 @@ struct ChatView: View {
                                     MessageBubble(message: m)
                                 }.id(m.id)
                             }
+                            if let pendingMessage, d.chat.count == pendingMessage.previousCount {
+                                MessageBubble(role: "user", content: pendingMessage.content).id(pendingMessage.id)
+                            }
                             if store.asking { HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(Theme.muted) }.id("busy") }
                         }
                         .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
                     }
                     .onChange(of: d.chat.count) { _, _ in animate { proxy.scrollTo(d.chat.last?.id, anchor: .bottom) } }
+                    .onChange(of: pendingMessage?.id) { _, id in
+                        if let id { animate { proxy.scrollTo(id, anchor: .bottom) } }
+                    }
                 }
                 Divider().overlay(Theme.border)
                 QuestionField(text: $question, busy: store.asking) {
-                    let q = question; question = ""
-                    Task { await store.ask(q) }
+                    ask(question, chatCount: d.chat.count)
                 }
                 .padding(14).frame(maxWidth: 860).frame(maxWidth: .infinity)
             }
         } else {
             StateView(icon: "sparkles", title: "Run a review first", message: "Questions need the review context. Use “Run review” above.")
                 .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func ask(_ text: String, chatCount: Int) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        question = ""
+        pendingMessage = PendingChatMessage(content: text, previousCount: chatCount)
+        Task {
+            if !(await store.ask(text)), question.isEmpty { question = text }
+            pendingMessage = nil
         }
     }
 }

@@ -94,16 +94,22 @@ extension Store {
         } catch { show(error.localizedDescription) }
     }
 
-    func ask(_ question: String, commentId: String? = nil) async {
-        guard let pr = selected, !state(pr.id).asking, !question.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    @discardableResult
+    func ask(_ question: String, commentId: String? = nil) async -> Bool {
+        guard let pr = selected, !state(pr.id).asking, !question.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         states[pr.id, default: PrState()].asking = true
         if state(pr.id).phase != .running { states[pr.id]?.progress = "Thinking…" }
         defer {
             states[pr.id]?.asking = false
             if state(pr.id).phase != .running { states[pr.id]?.progress = "" }
         }
-        do { apply(try await api.ask(pr, question: question, commentId: commentId), to: pr.id) }
-        catch { show(error.localizedDescription) }
+        do {
+            apply(try await api.ask(pr, question: question, commentId: commentId), to: pr.id)
+            return true
+        } catch {
+            show(error.localizedDescription)
+            return false
+        }
     }
 
     func submitDry(event: String, body: String, resolve: [String]) async -> SubmitResult? {

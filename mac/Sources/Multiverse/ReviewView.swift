@@ -308,6 +308,7 @@ struct AskSheet: View {
     @Environment(\.dismiss) private var dismiss
     let comment: DraftComment
     @State private var question = ""
+    @State private var pendingMessage: PendingChatMessage?
 
     private var messages: [ChatMessage] { store.draft?.chat.filter { $0.commentId == comment.id } ?? [] }
 
@@ -317,29 +318,70 @@ struct AskSheet: View {
                 Text("Ask about: \(comment.title)").font(.title3.weight(.semibold))
                 Spacer()
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(messages) { MessageBubble(message: $0) }
-                    if store.asking { HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(Theme.muted) } }
-                    if messages.isEmpty && !store.asking { Text("Ask why this matters, request an alternative, or ask to soften the wording.").foregroundStyle(Theme.muted) }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 220)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(messages) { MessageBubble(message: $0).id($0.id) }
+                        if let pendingMessage, messages.count == pendingMessage.previousCount {
+                            MessageBubble(role: "user", content: pendingMessage.content).id(pendingMessage.id)
+                        }
+                        if store.asking { HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(Theme.muted) }.id("busy") }
+                        if messages.isEmpty && !store.asking && pendingMessage == nil {
+                            Text("Ask why this matters, request an alternative, or ask to soften the wording.")
+                                .foregroundStyle(Theme.muted)
+                        }
+                        Color.clear.frame(height: 1).id("ask-bottom")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: pendingMessage?.id) { _, id in
+                    if id != nil { animate { proxy.scrollTo("ask-bottom", anchor: .bottom) } }
+                }
+                .onChange(of: messages.count) { _, _ in animate { proxy.scrollTo("ask-bottom", anchor: .bottom) } }
+                .onChange(of: store.asking) { _, asking in
+                    if asking { animate { proxy.scrollTo("ask-bottom", anchor: .bottom) } }
+                }
+            }
+            .frame(minHeight: 220)
             QuestionField(text: $question, busy: store.asking) {
                 let q = question; question = ""
-                Task { await store.ask(q, commentId: comment.id) }
+                guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                pendingMessage = PendingChatMessage(content: q, previousCount: messages.count)
+                Task {
+                    if !(await store.ask(q, commentId: comment.id)), question.isEmpty { question = q }
+                    pendingMessage = nil
+                }
             }
         }
         .padding(20).frame(width: 600, height: 480).background(Theme.surface).closeDot()
     }
 }
 
+struct PendingChatMessage: Identifiable, Equatable {
+    let id = UUID().uuidString
+    let content: String
+    let previousCount: Int
+}
+
 struct MessageBubble: View {
-    let message: ChatMessage
+    private let role: String
+    private let content: String
+
+    init(message: ChatMessage) {
+        role = message.role
+        content = message.content
+    }
+
+    init(role: String, content: String) {
+        self.role = role
+        self.content = content
+    }
+
     var body: some View {
-        let user = message.role == "user"
+        let user = role == "user"
         VStack(alignment: .leading, spacing: 3) {
             Text(user ? "You" : "AI").font(.caption.weight(.semibold)).foregroundStyle(user ? Theme.info : Theme.accent)
-            Text(LocalizedStringKey(message.content)).textSelection(.enabled)
+            Text(LocalizedStringKey(content)).textSelection(.enabled)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(user ? Theme.raised : Theme.surface, in: RoundedRectangle(cornerRadius: 8))
