@@ -6,6 +6,33 @@ import Testing
     private func colors(_ s: AttributedString) -> [(String, Color?)] {
         s.runs.map { (String(s[$0.range].characters), $0.foregroundColor) }
     }
+
+    @Suite struct MarkdownTests {
+        @Test func commentMarkdownRecognizesListsQuotesAndCodeBlocks() {
+            let text = """
+            **Issue** in `handler`
+            - First item
+            2. Second item
+            > Context
+            ```swift
+              let x = 1
+            ```
+            """
+            #expect(markdownBlocks(text) == [
+                .paragraph("**Issue** in `handler`"),
+                .bullet("•", "First item"), .bullet("2.", "Second item"),
+                .quote("Context"), .code("  let x = 1"),
+            ])
+        }
+
+        @Test func inlineMarkdownRendersFormattingAndLinks() {
+            let parsed = markdownInline("**Bold** `code` [link](https://example.com)")
+            #expect(String(parsed.characters) == "Bold code link")
+            #expect(parsed.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+            #expect(parsed.runs.contains { $0.inlinePresentationIntent?.contains(.code) == true })
+            #expect(parsed.runs.contains { $0.link?.absoluteString == "https://example.com" })
+        }
+    }
     private func color(of word: String, in s: AttributedString) -> Color? {
         colors(s).first { $0.0 == word }?.1
     }

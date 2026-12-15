@@ -28,7 +28,7 @@ struct ThreadCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 header
                 ForEach(Array(thread.comments.enumerated()), id: \.offset) { i, c in
-                    commentRow(c, isNew: newIdx.contains(i))
+                    ThreadCommentRow(comment: c, me: me, prAuthor: store.detail?.info.author.login, isNew: newIdx.contains(i))
                 }
                 if composing { composer } else { suggestionBlock; actions }
             }
@@ -46,7 +46,7 @@ struct ThreadCard: View {
             if let s = ready {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Suggested reply", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.info)
-                    Text(s.body).font(.callout).textSelection(.enabled)
+                    MarkdownContent(text: s.body).font(.callout)
                     if let n = s.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
                     HStack(spacing: 8) {
                         Button { Task { await send(body: s.body, resolve: false) } } label: { Label("Send", systemImage: "paperplane") }
@@ -79,23 +79,6 @@ struct ThreadCard: View {
         }
     }
 
-    private func commentRow(_ c: ThreadComment, isNew: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(c.author == me ? "You" : c.author).font(.callout.weight(.semibold))
-                if c.author != me { Badge(text: c.author == store.detail?.info.author.login ? "Author" : "Reviewer", color: c.author == store.detail?.info.author.login ? Theme.info : Theme.muted) }
-                if let d = ISO8601DateFormatter().date(from: c.createdAt) {
-                    Text(d.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(Theme.muted)
-                }
-                if isNew { Badge(text: "New", color: Theme.accent) }
-            }
-            Text(c.body).font(.callout).textSelection(.enabled)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(isNew ? 8 : 0)
-        .background(isNew ? Theme.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
-    }
-
     @ViewBuilder private var actions: some View {
         HStack(spacing: 8) {
             if thread.isResolved {
@@ -108,6 +91,7 @@ struct ThreadCard: View {
                         .prominent(waiting).disabled(busy)
                         .help("The AI reads the thread and the code, and drafts your answer")
                 }
+
                 Button { composing = true } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                     .buttonStyle(.bordered).disabled(busy)
                 Button { Task { await store.setThread(thread, resolved: true) } } label: { Label("Resolve", systemImage: "checkmark.circle") }
@@ -166,5 +150,29 @@ struct ThreadCard: View {
         error = nil
         if let e = await store.reply(to: thread, body: body, resolve: resolve) { store.show(e); error = e; return }
         composing = false; draft = ""; suggestion = nil
+    }
+}
+
+struct ThreadCommentRow: View {
+    let comment: ThreadComment
+    let me: String
+    let prAuthor: String?
+    var isNew = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(comment.author == me ? "You" : comment.author).font(.callout.weight(.semibold))
+                if comment.author != me { Badge(text: comment.author == prAuthor ? "Author" : "Reviewer", color: comment.author == prAuthor ? Theme.info : Theme.muted) }
+                if let d = ISO8601DateFormatter().date(from: comment.createdAt) {
+                    Text(d.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(Theme.muted)
+                }
+                if isNew { Badge(text: "New", color: Theme.accent) }
+            }
+            MarkdownContent(text: comment.body).font(.callout)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(isNew ? 8 : 0)
+        .background(isNew ? Theme.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
     }
 }

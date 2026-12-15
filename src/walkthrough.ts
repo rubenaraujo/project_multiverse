@@ -29,6 +29,8 @@ export interface SnippetLine { line: number; text: string }
 export interface Claim { text: string; path: string; startLine: number; endLine: number; changed: boolean; snippet: SnippetLine[] }
 export interface Step { label: string; title: string; risk: "low" | "medium" | "high"; claims: Claim[]; files: string[]; checks: string[] }
 
+export interface WalkChatMessage { id: string; role: "user" | "assistant"; content: string }
+
 export interface Walkthrough {
   key: string;
   headSha: string;
@@ -40,6 +42,13 @@ export interface Walkthrough {
   /** Claims or steps discarded because the code did not back them up. */
   dropped: number;
   decisions: Record<string, Decision>;
+  conversations?: Record<string, WalkChatMessage[]>;
+}
+
+export function walkthroughQuestionPrompt(w: Walkthrough, step: number, question: string): string {
+  if (!Number.isInteger(step) || step < 0 || step >= w.steps.length) throw new Error("Unknown walkthrough step");
+  const history = w.conversations?.[String(step)] ?? [];
+  return `Walkthrough overview:\n${w.overview}\n\nCurrent step:\n${JSON.stringify(w.steps[step])}\n\nPrevious conversation:\n${JSON.stringify(history.map(({ role, content }) => ({ role, content })))}\n\nReviewer's latest question:\n${question}`;
 }
 
 const MAX_SNIPPET = 12;

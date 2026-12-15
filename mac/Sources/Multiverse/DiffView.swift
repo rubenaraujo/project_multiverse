@@ -538,7 +538,7 @@ struct InlineComment: View {
                 Button { store.focusComment = comment.id; store.tab = .review } label: { Label("Show in review", systemImage: "arrow.uturn.left") }
                     .buttonStyle(.plain).foregroundStyle(Theme.info).font(.caption)
             }
-            Text(comment.body).font(.callout).opacity(comment.status == "dropped" ? 0.5 : 1)
+            MarkdownContent(text: comment.body).font(.callout).opacity(comment.status == "dropped" ? 0.5 : 1)
             if let s = comment.suggestion, !s.isEmpty {
                 Text(s).font(Theme.mono).padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
@@ -611,7 +611,7 @@ struct ThreadInline: View {
                         else if c.author == store.detail?.info.author.login { Badge(text: "Author", color: Theme.info) }
                         else { Badge(text: "Reviewer", color: Theme.muted) }
                     }
-                    Text(c.body).font(.callout).textSelection(.enabled)
+                    MarkdownContent(text: c.body).font(.callout)
                 }
                 .padding(12)
             } }

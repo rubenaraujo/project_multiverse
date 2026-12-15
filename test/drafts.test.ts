@@ -39,9 +39,10 @@ test("a comment on a line outside the diff is flagged, a range needs both ends i
   assert.equal(ok.comments[0].invalid, undefined);
 });
 
-test("recommendation: comment becomes approve only when there is nothing to say", () => {
-  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [] }), DIFF).recommendation, "approve");
+test("recommendation is preserved when there are no new comments", () => {
+  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [] }), DIFF).recommendation, "comment");
   assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "request_changes" }), DIFF).recommendation, "request_changes");
+  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "approve" }), DIFF).recommendation, "approve");
   assert.equal(d.toDraft("k#1", "h", "s", out(), DIFF).recommendation, "comment");
 });
 

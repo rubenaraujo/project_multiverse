@@ -6,6 +6,21 @@ extension Store {
         if let w = try? await api.walkthrough(pr) { walkthroughs[pr.id] = w }
     }
 
+    func askWalkthrough(_ pr: PendingPr, step: Int, headSha: String, createdAt: String, question: String) async throws {
+        let messages = try await api.askWalkthrough(pr, step: step, headSha: headSha, createdAt: createdAt, question: question)
+        guard let current = walkthroughs[pr.id], current.headSha == headSha, current.createdAt == createdAt else { return }
+        walkthroughs[pr.id]?.conversations = (current.conversations ?? [:]).merging([String(step): messages]) { _, new in new }
+    }
+
+    private func applyWalkthrough(_ incoming: Walkthrough, for pr: PendingPr) {
+        guard let current = walkthroughs[pr.id], current.headSha == incoming.headSha, current.createdAt == incoming.createdAt else { return }
+        var merged = incoming
+        merged.conversations = (incoming.conversations ?? [:]).merging(current.conversations ?? [:]) {
+            $0.count >= $1.count ? $0 : $1
+        }
+        walkthroughs[pr.id] = merged
+    }
+
     /// Runs in the store so leaving the tab does not cancel a generation that can take minutes.
     func generateWalkthrough(_ pr: PendingPr) {
         guard !walkthroughBusy.contains(pr.id) else { return }
@@ -27,7 +42,7 @@ extension Store {
             let w = try? await api.decide(pr, step: step, decision: next)
             // A newer click already changed the screen; an older answer must not undo it.
             guard decisionSeq[pr.id] == seq else { return }
-            if let w { walkthroughs[pr.id] = w }
+            if let w { applyWalkthrough(w, for: pr) }
             else { walkthroughs[pr.id]?.decisions[String(step)] = current }
         }
     }
@@ -40,7 +55,7 @@ extension Store {
         Task {
             let w = try? await api.clearDecisions(pr)
             guard decisionSeq[pr.id] == seq else { return }
-            if let w { walkthroughs[pr.id] = w }
+            if let w { applyWalkthrough(w, for: pr) }
             else { walkthroughs[pr.id]?.decisions = before }
         }
     }

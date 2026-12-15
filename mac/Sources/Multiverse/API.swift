@@ -86,6 +86,11 @@ final class API: Sendable {
     func clearDecisions(_ p: PendingPr) async throws -> Walkthrough? {
         (try await request("DELETE", prPath(p, "walkthrough/decision")) as WalkthroughResponse).walkthrough
     }
+    func askWalkthrough(_ p: PendingPr, step: Int, headSha: String, createdAt: String, question: String) async throws -> [WalkChatMessage] {
+        (try await request("POST", prPath(p, "walkthrough/ask"),
+                           body: ["step": step, "headSha": headSha, "createdAt": createdAt, "question": question],
+                           timeout: 240) as WalkChatResponse).messages
+    }
     func commitDiff(_ p: PendingPr, sha: String) async throws -> String {
         struct R: Decodable { let diff: String }
         return (try await request("POST", prPath(p, "commit"), body: ["sha": sha], timeout: 60) as R).diff

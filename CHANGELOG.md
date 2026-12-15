@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.27.0]
+
+- Walkthrough: ask follow-up questions about each step and keep conversations across restarts. Regenerating a walkthrough clears its conversations.
+- Review: show the original comment in Ask AI and render basic Markdown in comments and conversations.
+- Submit review: inspect complete earlier threads and replies before selecting them for resolution; selection collapses the thread, which can be reopened independently.
+- Sidebar: show ticket groups before repository groups, keep disclosure arrows visible and match keyboard navigation to the displayed order.
+- Review: keep the AI's recommendation unchanged and avoid implying that no new comments means no blockers.
+- Submit review: use the normal confirmation action instead of a destructive one.
+
 ## [1.26.3]
 
 - Diagnostics: add structured, correlated app/backend logs, redact common credentials, capture GitHub review validation details, and log updater installation steps.

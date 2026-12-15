@@ -1,9 +1,10 @@
-import { ask, generateDraft, generateWalkthrough, polishComment, validateComment, suggestThreadReply, type Progress } from "./ai.js";
+import { randomUUID } from "node:crypto";
+import { answerWalkthroughQuestion, ask, generateDraft, generateWalkthrough, polishComment, validateComment, suggestThreadReply, type Progress } from "./ai.js";
 import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, withDraftLock, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
 import { buildReviewPrompt } from "./prompt.js";
 import { currentUser, getChecks, getDiff, getFile, getHeadSha, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
-import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, type Decision, type Walkthrough } from "./walkthrough.js";
+import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, walkthroughQuestionPrompt, type Decision, type WalkChatMessage, type Walkthrough } from "./walkthrough.js";
 import { logWarn } from "./log.js";
 
 const running = new Set<string>();
@@ -195,6 +196,31 @@ export async function getWalkthrough(pr: PrRef): Promise<Walkthrough | null> {
   return loadWalkthrough(prKey(pr), (await getInfo(pr)).headRefOid);
 }
 
+const walkthroughLock = (pr: PrRef) => `walkthrough:${prKey(pr)}`;
+
+export function askWalkthrough(pr: PrRef, step: number, headSha: string, createdAt: string, question: string,
+  answerQuestion = answerWalkthroughQuestion): Promise<WalkChatMessage[]> {
+  return once(`${walkthroughLock(pr)}:ask:${step}`, async () => {
+    const w = await getWalkthrough(pr);
+    if (!w || w.headSha !== headSha || w.createdAt !== createdAt) throw new Error("The walkthrough has changed. Reload it before asking.");
+    const prompt = walkthroughQuestionPrompt(w, step, question);
+    const answer = await answerQuestion(pr, w.headSha, prompt);
+    return withDraftLock(walkthroughLock(pr), async () => {
+      const current = await getWalkthrough(pr);
+      if (!current || current.headSha !== headSha || current.createdAt !== createdAt) throw new Error("The walkthrough changed while the AI was answering. Ask again on the current walkthrough.");
+      const conversation = current.conversations?.[String(step)] ?? [];
+      conversation.push(
+        { id: randomUUID(), role: "user", content: question },
+        { id: randomUUID(), role: "assistant", content: answer },
+      );
+      current.conversations ??= {};
+      current.conversations[String(step)] = conversation;
+      await saveWalkthrough(current);
+      return conversation;
+    });
+  });
+}
+
 /** Asks the AI for the walkthrough, then checks every cited line against the real files before keeping it. */
 export function startWalkthrough(pr: PrRef, onProgress?: Progress): Promise<Walkthrough> {
   return once(`${prKey(pr)}:walkthrough`, async () => {
@@ -232,7 +258,7 @@ ${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`
         pr: prKey(pr), attempt, stepsKept: w.steps.length, reasons: reasons.length,
       });
       if (w.steps.length) {
-        await saveWalkthrough(w);
+        await withDraftLock(walkthroughLock(pr), () => saveWalkthrough(w));
         return w;
       }
       if (attempt === 2) throw new Error("The AI could not back its walkthrough with the code. Try again.");
@@ -241,17 +267,21 @@ ${diff.length > 400_000 ? `${diff.slice(0, 400_000)}\n[diff truncated]` : diff}`
 }
 
 export async function clearStepDecisions(pr: PrRef): Promise<Walkthrough> {
-  const w = await getWalkthrough(pr);
-  if (!w) throw new Error("No walkthrough for this commit");
-  clearDecisions(w);
-  await saveWalkthrough(w);
-  return w;
+  return withDraftLock(walkthroughLock(pr), async () => {
+    const w = await getWalkthrough(pr);
+    if (!w) throw new Error("No walkthrough for this commit");
+    clearDecisions(w);
+    await saveWalkthrough(w);
+    return w;
+  });
 }
 
 export async function decideStep(pr: PrRef, step: number, decision: Decision | null): Promise<Walkthrough> {
-  const w = await getWalkthrough(pr);
-  if (!w) throw new Error("No walkthrough for this commit");
-  setDecision(w, step, decision);
-  await saveWalkthrough(w);
-  return w;
+  return withDraftLock(walkthroughLock(pr), async () => {
+    const w = await getWalkthrough(pr);
+    if (!w) throw new Error("No walkthrough for this commit");
+    setDecision(w, step, decision);
+    await saveWalkthrough(w);
+    return w;
+  });
 }

@@ -82,6 +82,15 @@ test("unknown routes and path traversal are refused", async () => {
   assert.ok(!traversal.text.includes("root:"));
 });
 
+test("walkthrough questions reject invalid input without starting AI", async () => {
+  const path = "/api/pr/acme/shop/5/walkthrough/ask";
+  for (const body of [
+    { step: -1, headSha: "abc", createdAt: "date", question: "Why?" },
+    { step: 0, headSha: "abc", createdAt: "date", question: "  " },
+    { step: 0, headSha: "abc", createdAt: "date", question: "x".repeat(10_001) },
+  ]) assert.equal((await call("POST", path, body, same())).status, 400);
+});
+
 test("config and auth expose the host, posting flag and the signed-in user", async () => {
   const cfg = (await get("/api/config")).body;
   assert.equal(cfg.host, "github.test");

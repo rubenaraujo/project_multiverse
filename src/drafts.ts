@@ -93,8 +93,7 @@ export function toDraft(key: string, headSha: string, sessionId: string, out: Dr
   });
   return {
     key, headSha, sessionId, createdAt: new Date().toISOString(), summary: out.summary,
-    // "Comment" with nothing to comment on is really an approval.
-    recommendation: comments.length === 0 && out.recommendation === "comment" ? "approve" : out.recommendation, considered: out.considered, dropped: out.dropped, skimmed: out.skimmed,
+    recommendation: out.recommendation, considered: out.considered, dropped: out.dropped, skimmed: out.skimmed,
     comments, chat: [],
   };
 }

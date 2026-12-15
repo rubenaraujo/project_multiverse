@@ -93,7 +93,7 @@ struct PrWalkthroughView: View {
         .confirmationDialog("Regenerate this walkthrough?", isPresented: $confirmRegenerate) {
             Button("Regenerate", role: .destructive) { if let pr = store.selected { store.walkthroughs[pr.id] = nil; store.generateWalkthrough(pr) } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The AI reads the code again, which can take a few minutes. Your decisions on the current steps are lost; comments you added to Review stay.") }
+        } message: { Text("The AI reads the code again, which can take a few minutes. Decisions and conversations on the current steps are lost; comments you added to Review stay.") }
     }
 
     @ViewBuilder private func decisionIcon(_ d: String?) -> some View {
@@ -144,7 +144,7 @@ struct PrWalkthroughView: View {
                 if i + 1 < w.steps.count { Button("Next step") { index = i + 1 }.buttonStyle(.borderedProminent).controlSize(.large) }
             }
             if decision == "doubt" || decision == "problem" {
-                WalkComposer(step: s, kind: decision!).id("\(pr.id)#\(i)#\(decision!)")
+                WalkComposer(pr: pr, walkthrough: w, stepIndex: i, step: s, kind: decision!).id("\(pr.id)#\(w.createdAt)#\(i)#\(decision!)")
             }
             if w.dropped > 0 {
                 Text("\(w.dropped) \(w.dropped == 1 ? "statement" : "statements") left out because the code did not back them.").font(.caption).foregroundStyle(Theme.muted)
@@ -202,6 +202,9 @@ struct PrWalkthroughView: View {
 /// Turns a doubt or a problem into a comment on the cited code, ready in Review.
 private struct WalkComposer: View {
     @Environment(Store.self) private var store
+    let pr: PendingPr
+    let walkthrough: Walkthrough
+    let stepIndex: Int
     let step: WalkStep
     let kind: String
     @State private var text = ""
@@ -226,9 +229,10 @@ private struct WalkComposer: View {
             }
             TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).frame(height: 70)
                 .padding(6).background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: Radius.s))
+            WalkChat(pr: pr, walkthrough: walkthrough, stepIndex: stepIndex, initialQuestion: text)
             if anchors.indices.contains(anchor) {
                 let c = anchors[anchor]
-                CommentAssist(text: $text, suggestion: .constant(""), path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT", general: false, suggests: false)
+                CommentAssist(text: $text, suggestion: .constant(""), path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT", general: false, suggests: false, checks: false)
             }
             HStack {
                 if anchors.count > 1 {
@@ -248,6 +252,7 @@ private struct WalkComposer: View {
                         .disabled(adding || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || anchors.isEmpty)
                 }
             }
+
             if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
         }
         .padding(Space.m).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.m))
@@ -261,6 +266,64 @@ private struct WalkComposer: View {
             error = await store.addComment(path: c.path, line: c.endLine, startLine: c.endLine > c.startLine ? c.startLine : nil, side: "RIGHT",
                                            body: text, suggestion: "", severity: kind == "problem" ? "blocker" : "optional")
             added = error == nil; adding = false
+        }
+    }
+
+    private struct WalkChat: View {
+        @Environment(Store.self) private var store
+        let pr: PendingPr
+        let walkthrough: Walkthrough
+        let stepIndex: Int
+        let initialQuestion: String
+        @State private var followUp = ""
+        @State private var pending: String?
+        @State private var error: String?
+
+        private var messages: [WalkChatMessage] {
+            store.walkthroughs[pr.id]?.conversations?[String(stepIndex)] ?? []
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: Space.s) {
+                if messages.isEmpty {
+                    Button { send(initialQuestion, first: true) } label: {
+                        if pending != nil { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…") } }
+                        else { Label("Check with AI", systemImage: "checkmark.shield") }
+                    }
+                    .buttonStyle(.bordered).tint(Theme.info)
+                    .disabled(pending != nil || initialQuestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help("Ask about this step and continue the conversation")
+                }
+                ForEach(messages) { message in
+                    MessageBubble(role: message.role, content: message.content)
+                }
+                if let pending {
+                    MessageBubble(role: "user", content: pending)
+                    HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(Theme.muted) }
+                }
+                if !messages.isEmpty {
+                    QuestionField(text: $followUp, busy: pending != nil) { send(followUp, first: false) }
+                    Text("Conversation saved with this walkthrough step.").font(.caption).foregroundStyle(Theme.muted)
+                }
+                if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.danger) }
+            }
+        }
+
+        private func send(_ question: String, first: Bool) {
+            let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard pending == nil, !trimmed.isEmpty else { return }
+            pending = trimmed
+            error = nil
+            if !first { followUp = "" }
+            Task {
+                do {
+                    try await store.askWalkthrough(pr, step: stepIndex, headSha: walkthrough.headSha, createdAt: walkthrough.createdAt, question: trimmed)
+                } catch {
+                    self.error = error.localizedDescription
+                    if !first && followUp.isEmpty { followUp = question }
+                }
+                pending = nil
+            }
         }
     }
 }

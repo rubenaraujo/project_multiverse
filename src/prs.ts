@@ -312,8 +312,17 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $af
     reviewThreads(first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
       nodes { id isResolved resolvedBy { login } isOutdated path line originalLine startLine diffSide
-        comments(first: 20) { nodes { author { login } body createdAt } } }
+        comments(first: 20) { pageInfo { hasNextPage endCursor } nodes { author { login } body createdAt } } }
     } } } }`;
+
+const THREAD_COMMENTS_QUERY = `query($id: ID!, $after: String!) {
+  node(id: $id) { ... on PullRequestReviewThread {
+    comments(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { author { login } body createdAt }
+    }
+  } }
+}`;
 
 export async function getThreads(r: PrRef): Promise<Thread[]> {
   const threads: Thread[] = [];
@@ -324,10 +333,22 @@ export async function getThreads(r: PrRef): Promise<Thread[]> {
     const res = await graphql<any>(THREADS_QUERY, vars);
     const rt = res.data.repository.pullRequest.reviewThreads;
     for (const n of rt.nodes) {
+      const comments = [...n.comments.nodes];
+      let page = n.comments.pageInfo;
+      const cursors = new Set<string>();
+      while (page.hasNextPage) {
+        if (!page.endCursor || cursors.has(page.endCursor)) throw new Error(`Invalid comment cursor for thread ${n.id}`);
+        cursors.add(page.endCursor);
+        const more = await graphql<any>(THREAD_COMMENTS_QUERY, { id: n.id, after: page.endCursor });
+        const connection = more.data.node?.comments;
+        if (!connection) throw new Error(`Could not load comments for thread ${n.id}`);
+        comments.push(...connection.nodes);
+        page = connection.pageInfo;
+      }
       threads.push({
         id: n.id, isResolved: n.isResolved, resolvedBy: n.resolvedBy?.login, isOutdated: n.isOutdated, path: n.path, line: n.line,
         originalLine: n.originalLine, startLine: n.startLine, diffSide: n.diffSide,
-        comments: n.comments.nodes.map((c: any) => ({ author: c.author?.login ?? "ghost", body: c.body, createdAt: c.createdAt })),
+        comments: comments.map((c: any) => ({ author: c.author?.login ?? "ghost", body: c.body, createdAt: c.createdAt })),
       });
     }
     if (!rt.pageInfo.hasNextPage) return threads;

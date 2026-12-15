@@ -57,7 +57,7 @@ struct ReviewView: View {
                     }
                     if !d.sessionId.isEmpty { SummaryCard(draft: d) }
                     if d.comments.isEmpty && !d.sessionId.isEmpty {
-                        Card { Label("No comments proposed. Nothing blocking was found.", systemImage: "checkmark.seal").foregroundStyle(Theme.accent) }
+                        Card { Label("No new comments proposed. See the summary for the review's assessment.", systemImage: "text.bubble").foregroundStyle(Theme.muted) }
                     }
                     if d.comments.count > 1 { filterBar.padding(.horizontal, Space.l) }
                     if filtered.isEmpty && !d.comments.isEmpty {
@@ -169,7 +169,7 @@ struct SubmitBar: View {
 private struct SummaryCard: View {
     let draft: Draft
     var body: some View {
-        let (label, color): (String, Color) = switch (draft.comments.isEmpty && draft.recommendation == "comment") ? "approve" : draft.recommendation {
+        let (label, color): (String, Color) = switch draft.recommendation {
         case "approve": ("Approve", Theme.accent)
         case "request_changes": ("Request changes", Theme.danger)
         default: ("Comment", Theme.info)
@@ -182,7 +182,7 @@ private struct SummaryCard: View {
                     Spacer()
                     Text("\(draft.comments.count) proposed · \(draft.dropped) filtered out").font(.caption).foregroundStyle(Theme.muted)
                 }
-                Text(draft.summary).textSelection(.enabled)
+                MarkdownContent(text: draft.summary)
             }
         }
     }
@@ -226,7 +226,7 @@ struct CommentCard: View {
                 if let inv = comment.invalid {
                     Label("\(inv). It will go in the review body.", systemImage: "info.circle").font(.caption).foregroundStyle(Theme.warning)
                 }
-                Text(comment.body).textSelection(.enabled).opacity(dropped ? 0.5 : 1)
+                MarkdownContent(text: comment.body).opacity(dropped ? 0.5 : 1)
                 if let s = comment.suggestion, !s.isEmpty {
                     Text(s).font(Theme.mono).textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
@@ -311,6 +311,7 @@ struct AskSheet: View {
     @State private var pendingMessage: PendingChatMessage?
 
     private var messages: [ChatMessage] { store.draft?.chat.filter { $0.commentId == comment.id } ?? [] }
+    private var currentComment: DraftComment { store.draft?.comments.first { $0.id == comment.id } ?? comment }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -321,6 +322,20 @@ struct AskSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Comment under discussion").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            if currentComment.scope != "general" {
+                                Text("\(currentComment.path):\(currentComment.line)").font(Theme.mono).foregroundStyle(Theme.info)
+                            }
+                            MarkdownContent(text: currentComment.body)
+                            if let suggestion = currentComment.suggestion, !suggestion.isEmpty {
+                                Text(suggestion).font(Theme.mono).textSelection(.enabled).padding(10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
+                            }
+                        }
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                         ForEach(messages) { MessageBubble(message: $0).id($0.id) }
                         if let pendingMessage, messages.count == pendingMessage.previousCount {
                             MessageBubble(role: "user", content: pendingMessage.content).id(pendingMessage.id)
@@ -381,7 +396,7 @@ struct MessageBubble: View {
         let user = role == "user"
         VStack(alignment: .leading, spacing: 3) {
             Text(user ? "You" : "AI").font(.caption.weight(.semibold)).foregroundStyle(user ? Theme.info : Theme.accent)
-            Text(LocalizedStringKey(content)).textSelection(.enabled)
+            MarkdownContent(text: content)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(user ? Theme.raised : Theme.surface, in: RoundedRectangle(cornerRadius: 8))

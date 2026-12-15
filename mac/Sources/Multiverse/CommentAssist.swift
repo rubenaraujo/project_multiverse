@@ -12,6 +12,7 @@ struct CommentAssist: View {
     let general: Bool
     var enabled = true
     var suggests = true
+    var checks = true
 
     @State private var checking = false
     @State private var rewriting = false
@@ -26,12 +27,14 @@ struct CommentAssist: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
-                Button { Task { await check() } } label: {
-                    if checking { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…") } }
-                    else { Label("Check with AI", systemImage: "checkmark.shield") }
+                if checks {
+                    Button { Task { await check() } } label: {
+                        if checking { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…") } }
+                        else { Label("Check with AI", systemImage: "checkmark.shield") }
+                    }
+                    .buttonStyle(.bordered).tint(Theme.info).disabled(!ready)
+                    .help("Reads the code and tells you whether what you wrote holds up")
                 }
-                .buttonStyle(.bordered).tint(Theme.info).disabled(!ready)
-                .help("Reads the code and tells you whether what you wrote holds up")
                 Button { Task { await rewrite() } } label: {
                     if rewriting { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Rewriting…") } }
                     else { Label("Rewrite with AI", systemImage: "sparkles") }
@@ -65,7 +68,7 @@ struct CommentAssist: View {
     private func proposalCard(_ p: PolishResult) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Label("Proposed rewrite", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-            Text(p.body).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            MarkdownContent(text: p.body).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Space.s).background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: Radius.s))
             if let s = p.suggestion, suggests, side != "LEFT", !s.isEmpty {
                 Text("Suggested code").font(.caption).foregroundStyle(Theme.muted)

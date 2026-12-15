@@ -54,25 +54,41 @@ struct SidebarView: View {
 
             List(selection: $store.selection) {
                 ForEach(groups, id: \.id) { group in
-                    Section(isExpanded: Binding(get: { !collapsed.contains(group.id) },
-                                                set: { if $0 { collapsed.remove(group.id) } else { collapsed.insert(group.id) } })) {
-                        ForEach(group.prs) { pr in
-                            PRRow(pr: pr, compact: compact).tag(pr.id)
-                                .onHover { inside in
-                                    hoverTask?.cancel()
-                                    guard inside else { return }
-                                    hoverTask = Task { try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { store.prefetch(pr) } }
-                                }
-                                .listRowBackground(store.selection.contains(pr.id)
-                                    ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
+                    Section {
+                        if !collapsed.contains(group.id) {
+                            ForEach(group.prs) { pr in
+                                PRRow(pr: pr, compact: compact).tag(pr.id)
+                                    .onHover { inside in
+                                        hoverTask?.cancel()
+                                        guard inside else { return }
+                                        hoverTask = Task { try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { store.prefetch(pr) } }
+                                    }
+                                    .listRowBackground(store.selection.contains(pr.id)
+                                        ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
+                            }
                         }
                     } header: {
-                        if group.isTicket { TicketHeader(ticket: group.title, prs: group.prs) }
-                        else if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
-                        else if !group.title.isEmpty {
+                        if !group.title.isEmpty {
                             HStack(spacing: 6) {
-                                Text(group.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                                Text("\(group.prs.count)").font(.caption).foregroundStyle(Theme.muted)
+                                let isCollapsed = collapsed.contains(group.id)
+                                Button {
+                                    animate {
+                                        if isCollapsed { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+                                    }
+                                } label: {
+                                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                                        .font(.caption2.weight(.semibold)).frame(width: 14, height: 20)
+                                        .foregroundStyle(Theme.muted)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("\(isCollapsed ? "Expand" : "Collapse") \(group.title)")
+                                .help("\(isCollapsed ? "Expand" : "Collapse") \(group.title)")
+                                if group.isTicket { TicketHeader(ticket: group.title, prs: group.prs) }
+                                else if group.isRepo { RepoHeader(repo: group.title, prs: group.prs) }
+                                else {
+                                    Text(group.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                                    Text("\(group.prs.count)").font(.caption).foregroundStyle(Theme.muted)
+                                }
                             }
                         }
                     }

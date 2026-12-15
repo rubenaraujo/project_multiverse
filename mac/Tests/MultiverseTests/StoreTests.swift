@@ -39,6 +39,22 @@ private func pr(_ repo: String, _ n: Int, title: String = "T", author: String = 
         #expect(s.visiblePrs.map(\.id) == ["a/y#2", "a/y#9", "b/x#1"])
     }
 
+    @Test func keyboardNavigationFollowsTicketGroupsBeforeRepositories() {
+        var first = pr("a/repo", 2)
+        first.ticketKey = "CDHX-1"
+        var second = pr("b/repo", 3)
+        second.ticketKey = "CDHX-1"
+        let s = store([pr("a/repo", 1), first, second])
+        s.moveSelection(1)
+        #expect(s.selectedId == first.id)
+        s.moveSelection(1)
+        #expect(s.selectedId == second.id)
+        s.moveSelection(1)
+        #expect(s.selectedId == "a/repo#1")
+        s.moveSelection(-1)
+        #expect(s.selectedId == second.id)
+    }
+
     @Test func prioritySortPutsDirectRequestsFirstThenSmallerDiffs() {
         let s = store([pr("a/a", 1, add: 5), pr("a/b", 2, requested: true, add: 500), pr("a/c", 3, requested: true, add: 5)])
         s.sort = .priority

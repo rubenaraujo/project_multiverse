@@ -257,7 +257,8 @@ struct SidebarPrGroup: Identifiable {
         }
         let order = Dictionary(uniqueKeysWithValues: prs.enumerated().map { ($0.element.id, $0.offset) })
         return groups.sorted {
-            ($0.prs.compactMap { order[$0.id] }.min() ?? .max) <
+            if $0.isRepo != $1.isRepo { return !$0.isRepo }
+            return ($0.prs.compactMap { order[$0.id] }.min() ?? .max) <
                 ($1.prs.compactMap { order[$0.id] }.min() ?? .max)
         }
     }
@@ -361,11 +362,16 @@ struct WalkStep: Codable, Identifiable {
 }
 
 struct Walkthrough: Codable {
-    let headSha: String, overview: String
+    let headSha: String, createdAt: String, overview: String
     let steps: [WalkStep]
     let uncovered: [String]
     let dropped: Int
     var decisions: [String: String]
+    var conversations: [String: [WalkChatMessage]]?
 }
 
 struct WalkthroughResponse: Codable { let walkthrough: Walkthrough? }
+struct WalkChatMessage: Codable, Identifiable {
+    let id: String, role: String, content: String
+}
+struct WalkChatResponse: Decodable { let messages: [WalkChatMessage] }

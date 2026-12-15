@@ -41,6 +41,25 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
         #expect(grouped[1].title == "acme/shop" && grouped[1].prs.count == 1 && grouped[1].isRepo)
     }
 
+    @Test func sidebarKeepsTicketGroupsBeforeRepositoriesInTheirOriginalOrder() {
+        func item(_ repo: String, _ number: Int, _ ticket: String? = nil) -> PendingPr {
+            PendingPr(repo: repo, number: number, title: "T", url: "u", author: "bob", lastCommit: nil,
+                      headSha: "abc", assignee: nil, reviewRequested: nil, reviewedBefore: false, mine: nil, ticketKey: ticket)
+        }
+        let prs = [
+            item("acme/shop", 1),
+            item("acme/shop", 2, "CDHX-20"),
+            item("acme/shop", 3, "CDHX-10"),
+            item("acme/shop", 4, "CDHX-20"),
+            item("acme/shop", 5, "CDHX-10"),
+            item("other/repo", 6, "CDHX-30"),
+        ]
+        let groups = SidebarPrGroup.make(from: prs)
+        #expect(groups.map(\.title) == ["CDHX-20", "CDHX-10", "acme/shop", "other/repo"])
+        #expect(groups.map { $0.prs.map(\.number) } == [[2, 4], [3, 5], [1], [6]])
+        #expect(SidebarPrGroup.make(from: []).isEmpty)
+    }
+
     @Test func priorityOrdersRequestedThenRepliedThenAssignedThenRereview() {
         let requested = pr { $0 = PendingPr(repo: "a/b", number: 1, title: "", url: "", author: "", lastCommit: nil, headSha: "", assignee: true, reviewRequested: true, reviewedBefore: true, mine: nil, authorRepliedAt: "x") }
         let replied = pr { $0.authorRepliedAt = "x" }
@@ -72,6 +91,15 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
 }
 
 @Suite struct CodableModelsTests {
+    @Test func walkthroughDecodesWithAndWithoutSavedConversation() throws {
+        let old = #"{"headSha":"abc","createdAt":"date","overview":"o","steps":[],"uncovered":[],"dropped":0,"decisions":{}}"#
+        let saved = #"{"headSha":"abc","createdAt":"date","overview":"o","steps":[],"uncovered":[],"dropped":0,"decisions":{},"conversations":{"0":[{"id":"one","role":"assistant","content":"answer"}]}}"#
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(Walkthrough.self, from: Data(old.utf8)).conversations == nil)
+        let walkthrough = try decoder.decode(Walkthrough.self, from: Data(saved.utf8))
+        #expect(walkthrough.conversations?["0"]?.first?.content == "answer")
+    }
+
     @Test func staleInlineCommentsAreCheckedAgainstTheirOwnCommit() throws {
         let json = """
         {"key":"k","sessionId":"s","headSha":"old","summary":"","recommendation":"comment","considered":0,"dropped":0,"skimmed":[],"chat":[],

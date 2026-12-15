@@ -107,7 +107,7 @@ final class Store {
     var authors: [String] { Array(Set((showAll ? allPrs : prs).map(\.author))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } }
     var filtersActive: Bool { hideDrafts || onlyUnreviewed || authorFilter != nil || !filterText.isEmpty }
 
-    /// PRs shown in the sidebar after the scope, filters and sorting are applied, in the order they appear on screen.
+    /// PRs shown in the sidebar after the scope, filters and sorting are applied.
     var visiblePrs: [PendingPr] {
         var list = showAll ? allPrs : prs
         let q = filterText.trimmingCharacters(in: .whitespaces)
@@ -138,7 +138,7 @@ final class Store {
 
     /// Moves the selection to the next or previous PR in the sidebar order.
     func moveSelection(_ delta: Int) {
-        let list = visiblePrs
+        let list = sort == .repo ? SidebarPrGroup.make(from: visiblePrs).flatMap(\.prs) : visiblePrs
         guard !list.isEmpty else { return }
         let i = selectedId.flatMap { id in list.firstIndex { $0.id == id } }
         let next = i.map { min(max($0 + delta, 0), list.count - 1) } ?? (delta > 0 ? 0 : list.count - 1)

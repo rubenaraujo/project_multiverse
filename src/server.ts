@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import { gh, withHost } from "./gh.js";
 import { logError, logInfo, logWarn, withLogContext } from "./log.js";
 import { getCommitDiff, getFile, getHeadSha, currentUser, currentUserAvatar, listInvolved, listPending, prKey, type PendingPr, type PrRef } from "./prs.js";
-import { addComment, askQuestion, decideStep, clearStepDecisions, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
+import { addComment, askQuestion, askWalkthrough, decideStep, clearStepDecisions, getWalkthrough, polish, validate, loadPr, removeComment, startReview, startWalkthrough, suggestReply } from "./service.js";
 import { replyToThread, setThreadResolved } from "./threads.js";
 import { discardAiReview, emptyDraft, listDrafts, loadDraft, patchComment, saveDraft, withDraftLock, type NewComment } from "./drafts.js";
 import { isRuleName, readRule, writeRule, RULE_FILES, readRuleSections, writeRuleSections, deleteProfileRules } from "./rules.js";
@@ -262,6 +262,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (sub === "walkthrough" && method === "GET") return json(res, 200, { walkthrough: await getWalkthrough(pr) });
   if (sub === "walkthrough" && method === "POST") return json(res, 200, { walkthrough: await startWalkthrough(pr, progress) });
+  if (sub === "walkthrough/ask" && method === "POST") {
+    const { step, headSha, createdAt, question } = await readBody(req);
+    if (!Number.isInteger(step) || step < 0 || typeof headSha !== "string" || typeof createdAt !== "string" ||
+        typeof question !== "string" || !question.trim() || question.length > 10_000)
+      return json(res, 400, { error: "A valid walkthrough step and question are required" });
+    return json(res, 200, { messages: await askWalkthrough(pr, step, headSha, createdAt, question.trim()) });
+  }
   if (sub === "walkthrough/decision" && method === "DELETE") return json(res, 200, { walkthrough: await clearStepDecisions(pr) });
   if (sub === "walkthrough/decision" && method === "PUT") {
     const { step, decision } = await readBody(req);

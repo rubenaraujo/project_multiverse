@@ -5,6 +5,7 @@ struct SubmitView: View {
     @State private var event = "COMMENT"
     @State private var message = ""
     @State private var resolve: Set<String> = []
+    @State private var collapsedThreads: Set<String> = []
     @State private var result: SubmitResult?
     @State private var confirm = false
     @State private var sending = false
@@ -59,9 +60,36 @@ struct SubmitView: View {
                     if !mine.isEmpty {
                         Text("Resolve your earlier threads that were addressed").font(.subheadline).foregroundStyle(Theme.muted)
                         ForEach(mine) { t in
-                            Toggle(isOn: Binding(get: { resolve.contains(t.id) }, set: { if $0 { resolve.insert(t.id) } else { resolve.remove(t.id) } })) {
-                                Text("\(t.path):\(t.line.map(String.init) ?? "?") — \(t.comments.first?.body.prefix(80) ?? "")").lineLimit(1)
+                            let line = (t.line ?? t.originalLine).map { String($0) } ?? "?"
+                            let summary = String(t.comments.first?.body.prefix(80) ?? "")
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    Toggle(isOn: Binding(get: { resolve.contains(t.id) }, set: {
+                                        if $0 { resolve.insert(t.id) } else { resolve.remove(t.id) }
+                                        collapsedThreads.insert(t.id)
+                                    })) {
+                                        Text("\(t.path):\(line) — \(summary)").lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Button {
+                                        if collapsedThreads.contains(t.id) { collapsedThreads.remove(t.id) } else { collapsedThreads.insert(t.id) }
+                                    } label: {
+                                        Image(systemName: collapsedThreads.contains(t.id) ? "chevron.right" : "chevron.down")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("\(collapsedThreads.contains(t.id) ? "Show" : "Hide") thread \(t.path), line \(line)")
+                                    .help(collapsedThreads.contains(t.id) ? "Show thread" : "Hide thread")
+                                }
+                                if !collapsedThreads.contains(t.id) {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        ForEach(Array(t.comments.enumerated()), id: \.offset) { _, comment in
+                                            ThreadCommentRow(comment: comment, me: detail.me, prAuthor: detail.info.author.login)
+                                        }
+                                    }
+                                    .padding(.leading, 24)
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .disabled(sending)
                     }
@@ -85,7 +113,8 @@ struct SubmitView: View {
             }
             .onAppear { if accepted.contains(where: { $0.severity == "blocker" }) { event = "REQUEST_CHANGES" } }
             .confirmationDialog(live ? "Post this review to GitHub?" : "Run a dry run?", isPresented: $confirm) {
-                Button(live ? "Post review" : "Dry run", role: live ? .destructive : nil) { Task { await send(dry: !live) } }
+                Button(live ? "Post review" : "Dry run") { Task { await send(dry: !live) } }
+                    .tint(Theme.accent)
                 Button("Cancel", role: .cancel) {}
             } message: {
                 let b = accepted.filter { $0.severity == "blocker" }.count
@@ -131,11 +160,11 @@ private struct ResultCard: View {
                 Text(result.dryRun ? "Dry run: nothing was posted" : "Review posted").font(.headline)
                     .foregroundStyle(result.dryRun ? Theme.warning : Theme.accent)
                 Text("Verdict: \(result.payload.event) · \(result.payload.comments.count) inline comments").foregroundStyle(Theme.muted)
-                if !result.payload.body.isEmpty { Text(result.payload.body).textSelection(.enabled) }
+                if !result.payload.body.isEmpty { MarkdownContent(text: result.payload.body) }
                 ForEach(Array(result.payload.comments.enumerated()), id: \.offset) { _, c in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(c.path):\(c.line)").font(Theme.mono).foregroundStyle(Theme.info)
-                        Text(c.body).textSelection(.enabled)
+                        MarkdownContent(text: c.body)
                     }
                 }
             }

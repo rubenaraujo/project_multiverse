@@ -189,6 +189,22 @@ ${stripDisabled(rules)}
 - Say what the code actually shows, citing file:line. Do not rewrite the comment and do not add new criticism.`;
 }
 
+export async function buildWalkChatSystemPrompt(repo: string): Promise<string> {
+  const { rules, settings } = await promptParts(repo);
+  return `You help a reviewer understand a pull request walkthrough. You never post anything.
+
+# User preferences
+${preferencesPrompt(settings)}
+
+# Review rules
+${stripDisabled(rules)}
+
+# Your task
+- Answer the reviewer's latest question in the context of the walkthrough and previous conversation.
+- Use get_file to check the code at the specified PR commit when needed. Cite file and line numbers when making claims about code.
+- Distinguish what the code proves from uncertainty. Do not invent facts or post comments.`;
+}
+
 /** System prompt for rewriting a comment the user wrote, using the same style and preferences as reviews. */
 export async function buildPolishSystemPrompt(repo: string): Promise<string> {
   const { rules, style, settings } = await promptParts(repo);

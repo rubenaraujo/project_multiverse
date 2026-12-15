@@ -125,7 +125,7 @@ test("PRs with more than 100 threads are read completely before deciding", async
 test("getThreads follows pagination and maps ghosts", async () => {
   const page = (_after: string | null, ids: string[], next: boolean) => ({ data: { repository: { pullRequest: { reviewThreads: {
     pageInfo: { hasNextPage: next, endCursor: next ? "C1" : null },
-    nodes: ids.map((id) => ({ id, isResolved: id === "T2", resolvedBy: id === "T2" ? { login: "me" } : null, isOutdated: false, path: "a.ts", line: 3, comments: { nodes: [{ author: null, body: "hi", createdAt: "2024" }] } })),
+    nodes: ids.map((id) => ({ id, isResolved: id === "T2", resolvedBy: id === "T2" ? { login: "me" } : null, isOutdated: false, path: "a.ts", line: 3, comments: { pageInfo: { hasNextPage: false }, nodes: [{ author: null, body: "hi", createdAt: "2024" }] } })),
   } } } } });
   await sb.routes([
     { match: "after=C1", stdout: json(page("C1", ["T2"], false)) },
@@ -135,6 +135,30 @@ test("getThreads follows pagination and maps ghosts", async () => {
   assert.deepEqual(threads.map((t) => t.id), ["T1", "T2"]);
   assert.equal(threads[1].resolvedBy, "me");
   assert.equal(threads[0].comments[0].author, "ghost");
+});
+
+test("getThreads loads every page of a thread's comments in order", async () => {
+  const c = (body: string) => ({ author: { login: "me" }, body, createdAt: "2024" });
+  await sb.routes([
+    { match: "after=comments-1", stdout: json({ data: { node: { comments: { pageInfo: { hasNextPage: true, endCursor: "comments-2" }, nodes: [c("reply")] } } } }) },
+    { match: "after=comments-2", stdout: json({ data: { node: { comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [c("last")] } } } }) },
+    { match: "api graphql", stdout: json({ data: { repository: { pullRequest: { reviewThreads: {
+      pageInfo: { hasNextPage: false }, nodes: [{ id: "T1", isResolved: false, isOutdated: false, path: "a.ts", line: 3,
+        comments: { pageInfo: { hasNextPage: true, endCursor: "comments-1" }, nodes: [c("original")] } }],
+    } } } } }) },
+  ]);
+  const threads = await prs.getThreads({ owner: "acme", repo: "a", number: 1 });
+  assert.deepEqual(threads[0].comments.map((c) => c.body), ["original", "reply", "last"]);
+});
+
+test("getThreads rejects incomplete comment pagination rather than returning a partial conversation", async () => {
+  await sb.routes([
+    { match: "api graphql", stdout: json({ data: { repository: { pullRequest: { reviewThreads: {
+      pageInfo: { hasNextPage: false }, nodes: [{ id: "T1", isResolved: false, isOutdated: false, path: "a.ts", line: 3,
+        comments: { pageInfo: { hasNextPage: true, endCursor: null }, nodes: [] } }],
+    } } } } }) },
+  ]);
+  await assert.rejects(prs.getThreads({ owner: "acme", repo: "a", number: 1 }), /Invalid comment cursor for thread T1/);
 });
 
 test("getChecks returns an empty list when gh exits non-zero", async () => {

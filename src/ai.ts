@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { config } from "./config.js";
 import { getFile, prKey, slug, type PrRef } from "./prs.js";
 import { effectiveSettings, loadSettings } from "./settings.js";
-import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, type ValidateOutput, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
+import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildValidateSystemPrompt, buildWalkChatSystemPrompt, ValidateSchema, type ValidateOutput, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
 import { logWarn } from "./log.js";
 
 // An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
@@ -188,6 +188,21 @@ export async function validateComment(pr: PrRef, headSha: string, prompt: string
   );
   try {
     return ValidateSchema.parse(await session.sendAndWait({ prompt }, ValidateSchema, 3 * 60_000));
+  } finally {
+    await deleteSession(c, session.sessionId);
+  }
+}
+
+export async function answerWalkthroughQuestion(pr: PrRef, headSha: string, prompt: string): Promise<string> {
+  const c = getClient();
+  const session = await c.createSession(
+    sessionConfig(pr, headSha, await buildWalkChatSystemPrompt(slug(pr)), await workDir(pr), await writingModelFor(pr), true) as any,
+  );
+  try {
+    const response = await session.sendAndWait({ prompt }, 3 * 60_000);
+    const answer = response?.data.content?.trim();
+    if (!answer) throw new Error("The AI returned an empty answer. Try again.");
+    return answer;
   } finally {
     await deleteSession(c, session.sessionId);
   }
