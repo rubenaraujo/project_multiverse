@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.27.1]
+
+- Diff: remove the blue hunk header after expanding its hidden context, while keeping other gaps independently expandable.
+
 ## [1.27.0]
 
 - Walkthrough: ask follow-up questions about each step and keep conversations across restarts. Regenerating a walkthrough clears its conversations.

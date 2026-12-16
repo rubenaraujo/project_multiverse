@@ -634,7 +634,7 @@ func splitSource(_ content: String) -> [String] {
 
 /// Lays out the file with the unchanged gaps either shown or folded. Gaps are numbered by the hunk that follows them,
 /// and the one after the last hunk gets the next number. A folded gap leaves its hunk header marked with how many lines it hides;
-/// the one after the last hunk appears as an extra header once the file is known.
+/// an opened gap replaces that header with context. The trailing gap uses an extra header.
 func expandContext(_ lines: [DiffLine], source: [String]?, open: Set<Int>) -> [DiffLine] {
     let src = source ?? []
     var out: [DiffLine] = []
@@ -653,14 +653,20 @@ func expandContext(_ lines: [DiffLine], source: [String]?, open: Set<Int>) -> [D
         case .hunk:
             var h = l
             h.hidden = 0
+            h.gapOrdinal = ordinal
+            var expanded = false
             let parts = l.text.split(separator: " ")
             if parts.count > 2,
                let o = Int(parts[1].dropFirst().split(separator: ",").first ?? ""), let n = Int(parts[2].dropFirst().split(separator: ",").first ?? "") {
-                if source != nil && open.contains(ordinal) { fill(upTo: n - 1) } else { h.hidden = max(n - 1 - lastNew, 0) }
+                h.hidden = max(n - 1 - lastNew, 0)
+                if source != nil && open.contains(ordinal) && h.hidden > 0 && n - 1 <= src.count {
+                    fill(upTo: n - 1)
+                    expanded = true
+                }
                 lastOld = max(o - 1, 0); lastNew = max(n - 1, 0)
             }
             ordinal += 1
-            out.append(h)
+            if !expanded { out.append(h) }
         case .add: out.append(l); lastNew = l.newNo ?? lastNew
         case .del: out.append(l); lastOld = l.oldNo ?? lastOld
         case .ctx: out.append(l); lastNew = l.newNo ?? lastNew; lastOld = l.oldNo ?? lastOld
@@ -669,9 +675,9 @@ func expandContext(_ lines: [DiffLine], source: [String]?, open: Set<Int>) -> [D
     }
     if source != nil {
         if open.contains(ordinal) { fill(upTo: src.count) }
-        else if ordinal > 0, src.count > lastNew { out.append(DiffLine(id: 0, kind: .hunk, text: "", oldNo: nil, newNo: nil, hidden: src.count - lastNew)) }
+        else if ordinal > 0, src.count > lastNew { out.append(DiffLine(id: 0, kind: .hunk, text: "", oldNo: nil, newNo: nil, hidden: src.count - lastNew, gapOrdinal: ordinal)) }
     }
-    return out.enumerated().map { DiffLine(id: $0.offset, kind: $0.element.kind, text: $0.element.text, oldNo: $0.element.oldNo, newNo: $0.element.newNo, changed: $0.element.changed, hidden: $0.element.hidden) }
+    return out.enumerated().map { DiffLine(id: $0.offset, kind: $0.element.kind, text: $0.element.text, oldNo: $0.element.oldNo, newNo: $0.element.newNo, changed: $0.element.changed, hidden: $0.element.hidden, gapOrdinal: $0.element.gapOrdinal) }
 }
 
 /// Fills every gap, so the whole file can be read in the diff.

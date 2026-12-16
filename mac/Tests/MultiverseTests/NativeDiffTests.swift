@@ -112,6 +112,65 @@ diff --git a/src/a.py b/src/a.py
         #expect(diffAttributed(empty, path: "a", find: "", font: DiffCanvas.font).length == 1)
     }
 
+    @Test func openingOneGapKeepsLaterGapControlsWorkingInBothLayouts() {
+        let patch = """
+        diff --git a/f.txt b/f.txt
+        --- a/f.txt
+        +++ b/f.txt
+        @@ -2 +2 @@
+        -old
+        +new
+        @@ -10 +10 @@
+        -old2
+        +new2
+        """
+        let shown = expandContext(parseDiff(patch)[0].lines, source: (1...14).map { "line\($0)" }, open: [0])
+        for split in [false, true] {
+            let sv = NSScrollView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+            let c = DiffCanvas(frame: .zero)
+            sv.documentView = c
+            c.attach(to: sv)
+            let rows = split ? pairForSplit(shown).rows : []
+            c.configure(lines: shown, rows: rows, split: split, path: "f.txt", find: "", flash: nil, placed: (anchored: [:], loose: []), byLine: [:])
+            var clicked: [Int] = []
+            c.onExpand = { clicked.append($0) }
+            for gap in [1, 2] {
+                let row = split ? rows.firstIndex { $0.full?.gapOrdinal == gap }! : shown.firstIndex { $0.gapOrdinal == gap }!
+                let point = c.convert(NSPoint(x: 20, y: (CGFloat(row) + 0.5) * DiffCanvas.rowHeight), to: nil)
+                let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+                let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 2, clickCount: 1, pressure: 0)!
+                c.mouseDown(with: down)
+                c.mouseUp(with: up)
+            }
+            #expect(clicked == [1, 2])
+        }
+    }
+
+    @Test func openingASingleHiddenLineRepaintsEvenWhenRowCountStaysTheSame() {
+        let patch = """
+        diff --git a/f.txt b/f.txt
+        --- a/f.txt
+        +++ b/f.txt
+        @@ -2 +2 @@
+        -old
+        +new
+        """
+        let source = ["context", "new"]
+        let original = parseDiff(patch)[0].lines
+        let folded = expandContext(original, source: source, open: [])
+        let opened = expandContext(original, source: source, open: [0])
+        #expect(folded.count == opened.count)
+        let sv = NSScrollView(frame: NSRect(x: 0, y: 0, width: 800, height: 300))
+        let c = DiffCanvas(frame: .zero)
+        sv.documentView = c
+        c.attach(to: sv)
+        c.configure(lines: folded, rows: [], split: false, path: "f.txt", find: "", flash: nil, placed: (anchored: [:], loose: []), byLine: [:])
+        let before = render(c).colorAt(x: 700, y: Int(DiffCanvas.rowHeight / 2))!
+        c.configure(lines: opened, rows: [], split: false, path: "f.txt", find: "", flash: nil, placed: (anchored: [:], loose: []), byLine: [:])
+        let after = render(c).colorAt(x: 700, y: Int(DiffCanvas.rowHeight / 2))!
+        #expect(before != after)
+    }
+
     @Test func documentIsAsTallAsItsRowsAndAsWideAsTheLongestLine() {
         let (c, sv, lines) = canvas()
         #expect(c.frame.height == DiffCanvas.rowHeight * CGFloat(lines.count))

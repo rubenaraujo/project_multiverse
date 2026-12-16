@@ -236,13 +236,15 @@ final class DiffCanvas: NSView {
         let newNotes = Self.notes(lines: lines, rows: rows, split: split, placed: placed, byLine: byLine)
         let fileChanged = newKey != key
         let findChanged = find != self.find
-        // The same-sized file can come back with new line ids (reloaded from source), which the id lookups depend on.
-        let idsChanged = !zip(lines, self.lines).allSatisfy { $0.id == $1.id }
-        let structural = fileChanged || idsChanged || newNotes != notes || collapsed != self.collapsed
+        let linesChanged = lines.count != self.lines.count || !zip(lines, self.lines).allSatisfy {
+            $0.id == $1.id && $0.kind == $1.kind && $0.text == $1.text && $0.oldNo == $1.oldNo &&
+            $0.newNo == $1.newNo && $0.changed == $1.changed && $0.hidden == $1.hidden && $0.gapOrdinal == $1.gapOrdinal
+        }
+        let structural = fileChanged || linesChanged || newNotes != notes || collapsed != self.collapsed
         self.collapsed = collapsed
         let anchor = split != self.split && !self.lines.isEmpty ? topLineId() : nil
         let revealed = split == self.split && path == self.path ? firstRevealed(in: lines) : nil
-        if findChanged || fileChanged { textCache.removeAll() }
+        if findChanged || fileChanged || linesChanged { textCache.removeAll() }
         if flash != self.flash { invalidate(rowsOf: [self.flash, flash]) }
         self.lines = lines; self.rows = rows; self.split = split; self.path = path; self.find = find; self.flash = flash
         self.placed = placed; self.byLine = byLine
@@ -542,11 +544,11 @@ final class DiffCanvas: NSView {
 
     private func point(_ e: NSEvent) -> NSPoint { convert(e.locationInWindow, from: nil) }
 
-    /// The folded gap a hunk header stands for, if the row is one; gaps are numbered in order of their headers.
+    /// The folded gap a hunk header stands for, if the row is one.
     private func gapOrdinal(row: Int) -> Int? {
         let line = split ? (rows.indices.contains(row) ? rows[row].full : nil) : (lines.indices.contains(row) ? lines[row] : nil)
-        guard let line, line.kind == .hunk, line.hidden > 0, let at = lines.firstIndex(where: { $0.id == line.id }) else { return nil }
-        return lines[..<at].filter { $0.kind == .hunk }.count
+        guard let line, line.kind == .hunk, line.hidden > 0 else { return nil }
+        return line.gapOrdinal
     }
 
     private func half(atX x: CGFloat) -> String { x >= halfWidth + 1 ? "RIGHT" : "LEFT" }

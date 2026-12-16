@@ -186,7 +186,7 @@ private func thread(_ id: String, line: Int?, original: Int? = nil, side: String
         #expect(new == Array(1...(new.last ?? 0)) && new.last == 30)
         #expect(out.filter { $0.kind == .add }.count == 4)
         #expect(out.filter { $0.kind == .del }.map(\.text) == ["two", "three", "gone"])
-        #expect(out.filter { $0.kind == .hunk }.count == 2)
+        #expect(out.filter { $0.kind == .hunk }.count == 1)
         let fill = out.first { $0.kind == .ctx && $0.newNo == 10 }!
         #expect(fill.text == "line10")
         #expect(fill.oldNo != nil)
@@ -216,9 +216,11 @@ private func thread(_ id: String, line: Int?, original: Int? = nil, side: String
         let folded = expandContext(src, source: thirty, open: [])
         let secondHidden = folded.filter { $0.kind == .hunk }[1].hidden
         let opened = expandContext(src, source: thirty, open: [1])
-        #expect(secondHidden == 15 && opened.count == folded.count + 15)
+        #expect(secondHidden == 15 && opened.count == folded.count + 14)
         #expect(opened.filter { $0.kind == .hunk && $0.hidden > 0 }.count == folded.filter { $0.kind == .hunk && $0.hidden > 0 }.count - 1)
         #expect(opened.filter { $0.kind == .ctx && $0.newNo == 10 }.count == 1)
+        #expect(opened.filter { $0.kind == .hunk }.compactMap(\.gapOrdinal) == [0, 2])
+        #expect(!opened.contains { $0.kind == .hunk && $0.text.hasPrefix("@@ -20,3") })
     }
 
     @Test func theLinesAfterTheLastHunkFoldIntoAHeaderOfTheirOwn() {
@@ -242,5 +244,11 @@ private func thread(_ id: String, line: Int?, original: Int? = nil, side: String
         let src = parseDiff(diff)[0].lines
         let out = expandContext(src, source: nil, open: [0, 1, 2])
         #expect(!out.contains { $0.kind == .hunk && $0.text.isEmpty } && out.count == src.count)
+    }
+
+    @Test func incompleteSourceDoesNotHideTheGapHeader() {
+        let out = expandContext(lines(), source: Array(thirty.prefix(10)), open: [1])
+        let gap = out.first { $0.gapOrdinal == 1 }
+        #expect(gap?.hidden == 15)
     }
 }

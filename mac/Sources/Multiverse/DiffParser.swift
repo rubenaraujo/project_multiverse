@@ -11,6 +11,8 @@ struct DiffLine: Identifiable, Sendable {
     var changed: Range<Int>? = nil
     /// On a hunk header: unchanged lines hidden above it (or below the last hunk), which a click can reveal.
     var hidden = 0
+    /// Original position of the folded gap, independent of which other gaps are open.
+    var gapOrdinal: Int? = nil
 }
 
 struct DiffFile: Identifiable, Sendable {
