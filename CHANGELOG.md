@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.28.2]
+
+- Review: make the suggested review message actionable with a visible Review & submit button that opens the prefilled confirmation form.
+
 ## [1.28.1]
 
 - Review: ignore merge-order dependencies in review verdicts, focus CI messages on checks for the target PR, and don't ask authors to arrange another review.

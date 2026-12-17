@@ -63,11 +63,15 @@ struct ReviewView: View {
                                 HStack {
                                     Text("Suggested review message").font(.headline)
                                     Spacer()
-                                    Button { store.submitting = true } label: { Label("Edit message", systemImage: "pencil") }
-                                        .buttonStyle(.bordered)
-                                        .help("Review and edit this message before submitting")
+                                    Button { store.submitting = true } label: { Label("Review & submit", systemImage: "paperplane") }
+                                        .buttonStyle(.borderedProminent)
+                                        .accessibilityLabel("Review and submit suggested review")
+                                        .accessibilityHint("Opens the review form with the suggested verdict and message pre-filled")
+                                        .help("Review the suggested verdict and message, then confirm before posting")
                                 }
                                 MarkdownContent(text: reviewMessage)
+                                Text("You can edit the message and confirm before posting.")
+                                    .font(.caption).foregroundStyle(Theme.muted)
                             }
                         }
                     }
@@ -163,6 +167,7 @@ struct SubmitBar: View {
         let cs = store.draft?.comments ?? []
         let accepted = cs.filter { $0.status == "accepted" }.count
         let pending = cs.filter { $0.status == "pending" && $0.invalid == nil }.count
+        let hasReviewMessage = store.draft?.reviewMessage?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         VStack(spacing: 0) {
             Divider().overlay(Theme.border)
             HStack(spacing: 12) {
@@ -179,8 +184,11 @@ struct SubmitBar: View {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
                         .buttonStyle(.bordered).tint(Theme.accent)
                 }
-                Button { store.submitting = true } label: { Label("Submit review", systemImage: "paperplane") }
-                    .buttonStyle(.borderedProminent).help("Choose the verdict and post the review")
+                Button { store.submitting = true } label: {
+                    Label(hasReviewMessage ? "Review & submit" : "Submit review", systemImage: "paperplane")
+                }
+                    .buttonStyle(.borderedProminent)
+                    .help(hasReviewMessage ? "Review the suggested verdict and message, then confirm before posting" : "Choose the verdict and post the review")
             }
             .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.surface)
         }
