@@ -44,6 +44,9 @@ test("re-review context requires checking resolved and open reviewer threads aga
   ], "me");
   assert.match(context!, /resolved by me thread at src\/role\.ts:12/);
   assert.match(context!, /workflow state, not evidence that the underlying issue was fixed/);
+  assert.match(context!, /when its path is not in the diff, read that file with get_file/);
+  assert.match(context!, /Ignore merge dependencies and other merge prerequisites/);
+  assert.match(context!, /Never ask the author to get another reviewer to re-review/);
   assert.match(context!, /The role mapping still trusts the wrong account/);
   assert.match(context!, /open thread at src\/policy\.ts:8/);
   assert.match(context!, /author\/other: I changed the condition/);
@@ -88,7 +91,10 @@ test("system prompt contains rules but never switched-off rules", async () => {
   assert.ok(!sys.includes(item.text));
   assert.match(sys, /You never post anything/);
   assert.match(sys, /The recommendation is the GitHub review verdict, not a count of proposed inline comments/);
-  assert.match(sys, /For Comment, always provide a concise, actionable reviewMessage/);
+  assert.match(sys, /Do not treat merge order, dependencies on other PRs, branch updates, deployment sequencing/);
+  assert.match(sys, /The author owns merge sequencing; the reviewer decides whether to approve this PR/);
+  assert.match(sys, /For a Comment due to CI, write one short sentence/);
+  assert.match(sys, /Never ask the author to get another reviewer to re-review/);
   assert.match(await buildPolishSystemPrompt("acme/shop"), /polish a pull request comment/);
   assert.match(await buildValidateSystemPrompt("acme/shop"), /Use get_file/);
   assert.equal(ValidateSchema.safeParse({ verdict: "maybe", explanation: "x" }).success, false);

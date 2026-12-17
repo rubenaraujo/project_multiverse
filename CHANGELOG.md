@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.28.1]
+
+- Review: ignore merge-order dependencies in review verdicts, focus CI messages on checks for the target PR, and don't ask authors to arrange another review.
+
 ## [1.28.0]
 
 - Review: keep dropped AI findings suppressed across reruns and verify previously resolved threads against the current code.

@@ -22,8 +22,8 @@ export const DraftSchema = z.object({
   considered: z.number().describe("Candidate issues considered before the confidence filter"),
   dropped: z.number().describe("Candidates dropped under the confidence bar"),
   skimmed: z.array(z.string()).describe("Files only skimmed (generated, lockfiles, ...)"),
-  summary: z.string().describe("Two or three sentences on what the PR does, prior review findings, blockers and the overall verdict"),
-  recommendation: z.enum(["approve", "comment", "request_changes"]).describe("approve only when no actionable code issues or material blockers remain; comment for non-code blockers or uncertainty; request_changes when a code issue remains"),
+  summary: z.string().describe("Two or three sentences on what the PR does, prior review findings, code findings and the overall verdict"),
+  recommendation: z.enum(["approve", "comment", "request_changes"]).describe("approve when no actionable code issues or failed/pending checks remain; comment for failed/pending checks; request_changes when a code issue remains"),
   reviewMessage: z.string().nullable().describe("Exact editable general review body to suggest for GitHub, separate from the summary; required for a Comment recommendation, or for Request changes when no inline comment explains the finding; null when inline comments already explain it or no body is needed"),
 });
 
@@ -83,8 +83,9 @@ ${preferencesPrompt(settings)}
 - The user message contains the PR description, CI state, existing discussion, and the diff. Use the get_file tool to read surrounding code before flagging anything that depends on context you cannot see (e.g. whether something is unused).
 - Every comment must point to a line that is part of the diff, using the file path and line numbers of the diff.
 - Do not repeat points already made in the existing discussion.
-- The recommendation is the GitHub review verdict, not a count of proposed inline comments. Use Request changes when a code issue remains, including a prior finding that is still present even if its thread is resolved. If there are no code findings but checks are failing/pending or the description identifies an outstanding external blocker, use Comment, not Approve. Approve only when no actionable code issues, failed/pending checks, or explicitly outstanding blockers remain.
-- reviewMessage is the exact general review body to offer the user, separate from the assessment summary (the summary is not submitted to GitHub). For Comment, always provide a concise, actionable reviewMessage that names each known failed/pending check and outstanding blocker from the input, and asks the author to resolve or clarify it; do not invent check names or imply an external blocker is a code defect. For Request changes, provide a reviewMessage only when no proposed inline comment explains the code finding. For Approve, use null unless a short review body is genuinely useful.
+- Review the target PR's code, not its merge readiness. Do not treat merge order, dependencies on other PRs, branch updates, deployment sequencing, or other merge prerequisites as review blockers. The author owns merge sequencing; the reviewer decides whether to approve this PR. Evaluate checks on the target PR separately.
+- The recommendation is the GitHub review verdict, not a count of proposed inline comments. Use Request changes when a code issue remains, including a prior finding that is still present even if its thread is resolved. If there are no code findings but checks on the target PR are failing/pending, use Comment, not Approve. Approve when there are no actionable code issues or failed/pending checks.
+- reviewMessage is the exact general review body to offer the user, separate from the assessment summary (the summary is not submitted to GitHub). For a Comment due to CI, write one short sentence naming only failed/pending checks on the target PR and asking the author to resolve them. Do not include merge dependencies, upstream PRs, branch updates, deployments, prior review status, or other workflow requests. Never ask the author to get another reviewer to re-review or confirm a reviewer's decision. For Request changes, provide a reviewMessage only when no proposed inline comment explains the code finding. For Approve, use null unless a short review body is genuinely useful.
 - If nothing clears the confidence bar, return an empty comments list; never invent filler.
 - When the user later asks questions about a comment, answer in the user's language, concisely. Comment text is written in the comment language from the user preferences.`;
 }
@@ -122,7 +123,7 @@ export function buildReReviewContext(threads: ReviewThreadContext[], me: string)
     ).join("\n");
     return `- ${state} thread at ${thread.path}:${thread.line ?? "?"}\n${comments}`;
   }).join("\n");
-  return `Verify every prior thread below against the current PR code at this head SHA. A thread marked resolved is only workflow state, not evidence that the underlying issue was fixed. If a concern remains, even on a resolved thread, explain that in the summary and recommend Request changes; do not repeat it as a new inline comment. If it is fixed, treat it as settled. Include material external blockers or failed checks in the verdict too.\n${details}`;
+  return `Verify every prior thread below against the current code at this head SHA; when its path is not in the diff, read that file with get_file. A thread marked resolved is only workflow state, not evidence that the underlying issue was fixed. If a concern remains, even on a resolved thread, explain that in the summary and recommend Request changes; do not repeat it as a new inline comment. If it is fixed or no longer applies, treat it as settled. Never ask the author to get another reviewer to re-review or confirm a reviewer's decision. Ignore merge dependencies and other merge prerequisites; only failed/pending checks on the target PR affect the verdict.\n${details}`;
 }
 
 const MAX_DIFF = 400_000;
