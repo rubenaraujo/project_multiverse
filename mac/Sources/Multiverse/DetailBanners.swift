@@ -19,24 +19,8 @@ struct SendingStrip: View {
             }
         }
         .padding(12).frame(maxWidth: .infinity)
-        .background(Theme.info.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.info.opacity(0.5), lineWidth: 1))
-    }
-}
-
-/// Shown only while posting is off, so a dry run is never mistaken for a real submit.
-struct DryRunBanner: View {
-    @Environment(\.openSettings) private var openSettings
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "lock.fill").accessibilityHidden(true)
-            Text("Dry run mode: nothing you submit is sent to GitHub.").font(.caption.weight(.medium))
-            Spacer()
-            Button("Enable posting") { openSettings() }.buttonStyle(.plain).font(.caption.weight(.semibold)).underline()
-        }
-        .foregroundStyle(Theme.warning).padding(.horizontal, 20).padding(.vertical, 5)
-        .frame(maxWidth: .infinity).background(Theme.warning.opacity(0.12))
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.warning.opacity(0.35)).frame(height: 1) }
+        .background(Theme.info.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.info.opacity(0.5), lineWidth: 1))
     }
 }
 

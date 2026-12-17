@@ -4,6 +4,7 @@ struct SidebarView: View {
     @Environment(Store.self) private var store
     @State private var collapsed: Set<String> = []
     @State private var hoverTask: Task<Void, Never>?
+    @State private var hoveredPr: String?
     @FocusState private var searchFocused: Bool
     @AppStorage("compactRows") private var compact = false
 
@@ -59,12 +60,18 @@ struct SidebarView: View {
                             ForEach(group.prs) { pr in
                                 PRRow(pr: pr, compact: compact).tag(pr.id)
                                     .onHover { inside in
+                                        hoveredPr = inside ? pr.id : (hoveredPr == pr.id ? nil : hoveredPr)
                                         hoverTask?.cancel()
                                         guard inside else { return }
                                         hoverTask = Task { try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { store.prefetch(pr) } }
                                     }
-                                    .listRowBackground(store.selection.contains(pr.id)
-                                        ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6) : nil)
+                                    .listRowBackground(
+                                        store.selection.contains(pr.id)
+                                            ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6)
+                                            : hoveredPr == pr.id
+                                                ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.primary.opacity(0.05)).padding(.horizontal, 6)
+                                                : nil
+                                    )
                             }
                         }
                     } header: {
@@ -269,15 +276,19 @@ struct PRRow: View {
     let pr: PendingPr
     var compact = false
 
-    /// The one thing this PR needs from me, shown as a tag. Everything else stays quiet.
+    /// Actionable states get a pill; passive involvement stays quiet text so the list scans cleanly.
     @ViewBuilder private var highlight: some View {
         if let b = pr.myReviewBadge { Badge(text: b.text, color: b.danger ? Theme.danger : Theme.accent, icon: b.danger ? "exclamationmark.circle.fill" : "checkmark.circle.fill") }
         else if pr.authorRepliedAt != nil { Badge(text: "Author replied", color: Theme.warning, icon: "arrowshape.turn.up.left.fill") }
         else if pr.reviewRequested == true { Badge(text: "Needs your approval", color: Theme.accent) }
         else if pr.assignee == true { Badge(text: "Assigned to you", color: Theme.warning) }
-        else if pr.mine == true { Badge(text: "Yours", color: Theme.info) }
-        else if pr.mine == false { Badge(text: pr.reviewedBefore ? "Waiting for author" : "Not waiting on you", color: Theme.muted) }
-        else if pr.reviewedBefore { Badge(text: "Re-review", color: Theme.info, icon: "arrow.triangle.2.circlepath") }
+        else if pr.reviewedBefore && pr.mine != false { Badge(text: "Re-review", color: Theme.info, icon: "arrow.triangle.2.circlepath") }
+        else if pr.mine == true {
+            Text("Yours").font(.caption).foregroundStyle(selected ? .white.opacity(0.8) : Theme.info)
+        } else if pr.mine == false {
+            Text(pr.reviewedBefore ? "Waiting for author" : "Not waiting on you")
+                .font(.caption).foregroundStyle(selected ? .white.opacity(0.75) : Theme.muted)
+        }
     }
 
     /// Green when it can go, red when something blocks it, amber when the author is waiting on me; nil when nothing needs attention.
@@ -295,10 +306,11 @@ struct PRRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             if !compact { Avatar(name: pr.author, host: pr.host, dot: status?.color, dotHelp: status?.reason) }
-            VStack(alignment: .leading, spacing: compact ? 2 : 5) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 4) {
                 Text(pr.title).font(.callout.weight(.medium)).lineLimit(compact ? 1 : 2).foregroundStyle(selected ? Color.white : Theme.text)
                 HStack(spacing: 6) {
-                    Text("#\(String(pr.number)) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : "")).font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
+                    Text("#\(String(pr.number)) · \(pr.author)" + (store.multiHost ? " · \(pr.host ?? "")" : ""))
+                        .font(.caption).foregroundStyle(selected ? Color.white.opacity(0.85) : Theme.muted)
                     if compact {
                         if let status { Circle().fill(status.color).frame(width: 7, height: 7).help(status.reason) }
                         ReviewBadge(pr: pr)
@@ -307,18 +319,19 @@ struct PRRow: View {
                 }
                 if !compact {
                     PRMeta(pr: pr)
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         ReviewBadge(pr: pr)
                         highlight
                         if store.isHidden(pr) {
-                            Badge(text: "Hidden", color: Theme.muted, icon: "clock",
-                                  help: "Marked as seen or snoozed. Returns to Needs attention when the PR changes or its snooze ends.")
+                            Label("Hidden", systemImage: "clock").font(.caption)
+                                .foregroundStyle(selected ? .white.opacity(0.75) : Theme.muted)
+                                .help("Marked as seen or snoozed. Returns to Needs attention when the PR changes or its snooze ends.")
                         }
                     }
                 }
             }
         }
-        .padding(.vertical, compact ? 2 : 4)
+        .padding(.vertical, compact ? 3 : 5)
         .accessibilityElement(children: .combine)
     }
 }
@@ -385,13 +398,14 @@ private struct PRMeta: View {
                         Text("−\(d)").foregroundStyle(tint(Theme.danger))
                         if let f = pr.files, !hasStatus { Text("· \(f) file\(f == 1 ? "" : "s")").foregroundStyle(tint(Theme.muted)) }
                     }
+                    .monospacedDigit()
                 }
                 if let ci = pr.ci { ciIcon(ci) }
                 if pr.readyToMerge { Label("Ready to merge", systemImage: "arrow.triangle.merge").foregroundStyle(tint(Theme.accent)).help("Approved, checks passing and no conflicts") }
                 else if pr.mergeState == "DIRTY" { Label("Conflicts", systemImage: "exclamationmark.triangle.fill").foregroundStyle(tint(Theme.danger)).help("The branch conflicts with its base and can't merge as is.") }
-                else if pr.decision == "APPROVED" { Label("Approved", systemImage: "checkmark.seal.fill").foregroundStyle(tint(Theme.accent)).help("The PR has the approvals it needs.") }
+                else if pr.decision == "APPROVED" { Label("Approved", systemImage: "checkmark.seal.fill").foregroundStyle(tint(Theme.muted)).help("The PR has the approvals it needs.") }
                 else if pr.decision == "CHANGES_REQUESTED" { Label("Changes requested", systemImage: "exclamationmark.circle.fill").foregroundStyle(tint(Theme.danger)).help("A reviewer asked for changes before this can merge.") }
-                else if let n = pr.approvals, n > 0 { Label("\(n)", systemImage: "hand.thumbsup.fill").foregroundStyle(tint(Theme.accent)).help("\(n) approval\(n == 1 ? "" : "s")") }
+                else if let n = pr.approvals, n > 0 { Label("\(n)", systemImage: "hand.thumbsup.fill").foregroundStyle(tint(Theme.muted)).help("\(n) approval\(n == 1 ? "" : "s")") }
             }
             .font(.caption).labelStyle(.titleAndIcon)
         }
@@ -399,7 +413,7 @@ private struct PRMeta: View {
 
     @ViewBuilder private func ciIcon(_ s: String) -> some View {
         switch s.uppercased() {
-        case "SUCCESS": Label("CI passing", systemImage: "checkmark.circle.fill").foregroundStyle(tint(Theme.accent)).help("All CI checks passed on the latest commit.")
+        case "SUCCESS": Image(systemName: "checkmark.circle.fill").foregroundStyle(tint(Theme.muted)).help("All CI checks passed on the latest commit.")
         case "FAILURE", "ERROR": Label("CI failing", systemImage: "xmark.circle.fill").foregroundStyle(tint(Theme.danger)).help("Some CI checks failed on the latest commit.")
         default: Label("CI running", systemImage: "clock.fill").foregroundStyle(tint(Theme.warning)).help("CI checks are still running.")
         }
@@ -409,21 +423,27 @@ private struct PRMeta: View {
 /// Shows what the app has done for this PR: reviewing, queued, review ready, or outdated.
 struct ReviewBadge: View {
     @Environment(Store.self) private var store
+    @Environment(\.backgroundProminence) private var prominence
+    private var selected: Bool { prominence == .increased }
     let pr: PendingPr
 
     var body: some View {
         switch store.state(pr.id).phase {
         case .running:
             HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Reviewing…").font(.caption.weight(.semibold)) }
-                .foregroundStyle(Theme.info)
+                .foregroundStyle(selected ? .white : Theme.info)
         case .queued:
-            Badge(text: "Queued", color: Theme.muted, icon: "clock")
+            Label("Queued", systemImage: "clock").font(.caption).foregroundStyle(selected ? .white.opacity(0.8) : Theme.muted)
         case .idle:
             if let d = store.drafts[pr.id] {
                 if d.accepted > 0 { Badge(text: "\(d.accepted) to submit", color: Theme.warning, icon: "paperplane") }
                 else if !pr.headSha.isEmpty, d.headSha != pr.headSha { Badge(text: "Review outdated", color: Theme.warning, icon: "exclamationmark.triangle") }
-                else if (d.posted ?? 0) > 0, d.accepted == 0 { Badge(text: "Submitted", color: Theme.info, icon: "paperplane.fill") }
-                else { Badge(text: d.comments == 0 ? "No issues" : "\(d.comments) comment\(d.comments == 1 ? "" : "s")", color: Theme.accent, icon: "checkmark.circle") }
+                else if (d.posted ?? 0) > 0, d.accepted == 0 {
+                    Label("Submitted", systemImage: "paperplane.fill").font(.caption).foregroundStyle(selected ? .white.opacity(0.85) : Theme.info)
+                } else {
+                    Label(d.comments == 0 ? "No issues" : "\(d.comments) comment\(d.comments == 1 ? "" : "s")", systemImage: "checkmark.circle")
+                        .font(.caption).foregroundStyle(selected ? .white.opacity(0.85) : Theme.accent)
+                }
             }
         }
     }
@@ -457,9 +477,9 @@ private struct GitHubTabsScope: View {
 private struct CountBadge: View {
     let n: Int
     var body: some View {
-        Text("\(n)").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+        Text("\(n)").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(Color.primary.opacity(0.8))
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(.black.opacity(0.28), in: Capsule())
+            .background(Color.primary.opacity(0.12), in: Capsule())
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 4)
     }

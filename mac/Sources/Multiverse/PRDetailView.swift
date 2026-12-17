@@ -6,7 +6,6 @@ struct PRDetailView: View {
     var body: some View {
         @Bindable var store = store
         VStack(spacing: 0) {
-            if store.config?.allowPosting == false { DryRunBanner() }
             if let pr = store.selected { Header(pr: pr) }
             if store.detail != nil { DetailTabPicker() } else { Divider() }
             Group {

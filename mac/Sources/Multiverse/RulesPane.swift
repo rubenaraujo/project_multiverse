@@ -100,7 +100,7 @@ private struct SectionCard: View {
                                 .buttonStyle(.borderless).foregroundStyle(Theme.muted).help("Delete rule").accessibilityLabel("Delete rule")
                         }
                         .padding(.vertical, 5).padding(.horizontal, 8)
-                        .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.s))
                     }
                 }
                 Button { section.items.append(RuleItem(text: "")) } label: { Label("Add rule", systemImage: "plus") }
@@ -108,7 +108,7 @@ private struct SectionCard: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border))
     }
 }

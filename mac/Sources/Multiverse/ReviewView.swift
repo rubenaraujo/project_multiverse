@@ -117,8 +117,8 @@ struct ReviewView: View {
                         }
                         Spacer()
                     }
-                    .padding(12).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border, lineWidth: 1))
+                    .padding(Space.m).background(Theme.raised, in: RoundedRectangle(cornerRadius: Radius.m))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border, lineWidth: 0.75))
                 }
                 if let threads = store.detail?.threads, let me = store.detail?.me {
                     let others = threads.filter { !$0.isMine(me: me) }
@@ -163,6 +163,7 @@ struct ReviewView: View {
 /// Always-visible next step: shows what is selected to post and opens the Submit sheet.
 struct SubmitBar: View {
     @Environment(Store.self) private var store
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let cs = store.draft?.comments ?? []
@@ -181,6 +182,12 @@ struct SubmitBar: View {
                     .font(.callout.weight(.medium))
                 }
                 Spacer()
+                if store.config?.allowPosting == false {
+                    Button { openSettings() } label: {
+                        Badge(text: "Dry run", color: Theme.warning, icon: "lock.fill", help: "Posting is disabled. Click to open Settings.")
+                    }
+                    .buttonStyle(.plain)
+                }
                 if pending > 0 {
                     Button { Task { await store.acceptAll() } } label: { Label("Accept all (\(pending))", systemImage: "checkmark.circle") }
                         .buttonStyle(.bordered).tint(Theme.accent)
@@ -227,6 +234,7 @@ struct CommentCard: View {
     let onEdit: () -> Void
     let onAsk: () -> Void
     @State private var confirmDelete = false
+    @State private var linkHovered = false
 
     var body: some View {
         let accepted = comment.status == "accepted", dropped = comment.status == "dropped", posted = comment.status == "posted"
@@ -252,8 +260,11 @@ struct CommentCard: View {
                         store.diffFile = comment.path; store.focusLine = JumpTarget(path: comment.path, side: comment.side, line: comment.line); store.tab = .diff
                     } label: {
                         Label("\(comment.path):\(comment.line)", systemImage: "doc.text").font(Theme.mono)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(linkHovered ? Theme.info.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
                     }
                     .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
+                    .onHover { linkHovered = $0 }
                 }
                 if let inv = comment.invalid {
                     Label("\(inv). It will go in the review body.", systemImage: "info.circle").font(.caption).foregroundStyle(Theme.warning)
@@ -261,30 +272,37 @@ struct CommentCard: View {
                 MarkdownContent(text: comment.body).opacity(dropped ? 0.5 : 1)
                 if let s = comment.suggestion, !s.isEmpty {
                     Text(s).font(Theme.mono).textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
+                        .background(Theme.addBg, in: RoundedRectangle(cornerRadius: Radius.s))
                 }
-                if !posted { HStack {
+                if !posted { HStack(spacing: Space.m) {
                     Button { Task { await store.setStatus(comment, "accepted") } } label: {
                         Label(accepted ? "Accepted" : "Accept", systemImage: accepted ? "checkmark.circle.fill" : "checkmark.circle")
                     }.prominent(accepted)
                     Button { Task { await store.setStatus(comment, "dropped") } } label: {
                         Label(dropped ? "Dropped" : "Drop", systemImage: "xmark.circle")
                     }.buttonStyle(.bordered)
-                    Button(action: onEdit) { Label("Edit", systemImage: "pencil") }.buttonStyle(.bordered)
+                    Divider().frame(height: 16)
+                    Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
+                        .buttonStyle(.borderless).foregroundStyle(Theme.muted)
                     if comment.manual != true {
-                        Button(action: onAsk) { Label("Ask AI", systemImage: "sparkles") }.buttonStyle(.bordered)
+                        Button(action: onAsk) { Label("Ask AI", systemImage: "sparkles") }
+                            .buttonStyle(.borderless).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     if comment.manual == true {
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
-                            .buttonStyle(.bordered)
+                        Button(role: .destructive) { confirmDelete = true } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless).foregroundStyle(Theme.danger.opacity(0.85))
+                        .help("Delete comment").accessibilityLabel("Delete comment")
                     }
-                } }
+                }
+                .font(.callout) }
             }
         }
         .id(comment.id)
-        .background(store.focusComment == comment.id ? Theme.info.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.info, lineWidth: store.focusComment == comment.id ? 3 : 0))
+        .background(store.focusComment == comment.id ? Theme.info.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.info, lineWidth: store.focusComment == comment.id ? 2 : 0))
         .overlay(alignment: .topTrailing) {
             if store.focusComment == comment.id {
                 Text(comment.scope == "general" ? "j/k move · a accept · d drop" : "j/k move · a accept · d drop · o diff")
@@ -363,11 +381,11 @@ struct AskSheet: View {
                             if let suggestion = currentComment.suggestion, !suggestion.isEmpty {
                                 Text(suggestion).font(Theme.mono).textSelection(.enabled).padding(10)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
+                                    .background(Theme.addBg, in: RoundedRectangle(cornerRadius: Radius.s))
                             }
                         }
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Radius.m))
                         ForEach(messages) { MessageBubble(message: $0).id($0.id) }
                         if let pendingMessage, messages.count == pendingMessage.previousCount {
                             MessageBubble(role: "user", content: pendingMessage.content).id(pendingMessage.id)
@@ -508,7 +526,7 @@ struct QuestionField: View {
     var body: some View {
         HStack {
             TextField("Ask a question…", text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4)
-                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: Radius.m))
                 .onSubmit { if !busy { send() } }
             Button(action: send) { Image(systemName: "arrow.up") }
                 .buttonStyle(.borderedProminent).disabled(busy || text.trimmingCharacters(in: .whitespaces).isEmpty)

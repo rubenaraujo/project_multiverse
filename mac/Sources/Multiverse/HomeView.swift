@@ -72,7 +72,17 @@ struct HomeView: View {
     }
 
     private func row(_ pr: PendingPr) -> some View {
-        Button { store.selection = [pr.id] } label: {
+        HomeRow(pr: pr) { store.selection = [pr.id] }
+    }
+}
+
+private struct HomeRow: View {
+    let pr: PendingPr
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 10) {
                 Avatar(name: pr.author, host: pr.host)
                 VStack(alignment: .leading, spacing: 2) {
@@ -85,8 +95,11 @@ struct HomeView: View {
                 else if let b = pr.myReviewBadge { Badge(text: b.text, color: b.danger ? Theme.danger : Theme.accent, icon: b.danger ? "exclamationmark.circle.fill" : "checkmark.circle.fill") }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted)
             }
-            .padding(.horizontal, 12).padding(.vertical, 10).contentShape(Rectangle())
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(hovered ? Color.primary.opacity(0.05) : .clear)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovered = $0 }
     }
 }

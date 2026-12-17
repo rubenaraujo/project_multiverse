@@ -25,7 +25,7 @@ extension SettingsPane {
     /// Words people look for, so the search box finds the pane that holds a setting.
     var keywords: String {
         switch self {
-        case .pullRequests: "dock badge notification alerts refresh auto hosts github enterprise sort drafts limit ticket regex grouping"
+        case .pullRequests: "dock badge notification alerts refresh auto hosts github enterprise sort drafts limit ticket regex grouping appearance theme dark light system"
         case .sources: "requested assigned team drafts orgs query skip search"
         case .profiles: "repository per repo override"
         case .rules: "instructions checks unused code severity blocker prompt"
@@ -52,6 +52,12 @@ struct SettingsView: View {
     @AppStorage("settingsRailCollapsed") private var collapsed = false
     @FocusState private var searchFocused: Bool
 
+    private static let sections: [(title: String, panes: [SettingsPane])] = [
+        ("Pull Requests", [.pullRequests, .sources, .profiles]),
+        ("AI & Review", [.rules, .style, .model]),
+        ("Account & App", [.account, .posting, .transfer, .about]),
+    ]
+
     /// Icons keep their column in both states, so collapsing only hides the labels.
     private var rail: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -68,13 +74,31 @@ struct SettingsView: View {
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Theme.muted).accessibilityLabel("Clear search") }
                 }
                 .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.border))
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: Radius.s)).overlay(RoundedRectangle(cornerRadius: Radius.s).stroke(Theme.border))
                 .padding(.bottom, 6)
             }
-            ForEach(panes) { p in
-                RailRow(icon: p.icon, title: p.rawValue, showTitle: !collapsed, selected: pane == p) { pane = p }
+            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                ForEach(Array(Self.sections.enumerated()), id: \.offset) { idx, section in
+                    if !collapsed {
+                        Text(section.title)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 8)
+                            .padding(.top, idx == 0 ? 4 : 10)
+                            .padding(.bottom, 2)
+                    } else if idx > 0 {
+                        Divider().overlay(Theme.border).padding(.vertical, 4)
+                    }
+                    ForEach(section.panes) { p in
+                        RailRow(icon: p.icon, title: p.rawValue, showTitle: !collapsed, selected: pane == p) { pane = p }
+                    }
+                }
+            } else {
+                ForEach(panes) { p in
+                    RailRow(icon: p.icon, title: p.rawValue, showTitle: !collapsed, selected: pane == p) { pane = p }
+                }
+                if panes.isEmpty && !collapsed { Text("No settings match “\(query)”").font(.callout).foregroundStyle(Theme.muted).padding(10) }
             }
-            if panes.isEmpty && !collapsed { Text("No settings match “\(query)”").font(.callout).foregroundStyle(Theme.muted).padding(10) }
             Spacer(minLength: 0)
             if !collapsed { SaveStatus().padding(.horizontal, 6).padding(.bottom, 4) }
         }
@@ -145,7 +169,7 @@ private struct RailRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8).padding(.vertical, showTitle ? 7 : 6).contentShape(Rectangle())
-            .background(selected ? Theme.info.opacity(0.85) : hover ? Color.white.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(selected ? Theme.info.opacity(0.85) : hover ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -204,8 +228,8 @@ struct Group2<Content: View>: View {
             content
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border))
     }
 }
 
@@ -247,7 +271,7 @@ struct StringListEditor: View {
                             .help("Remove").accessibilityLabel("Remove \(item)")
                     }
                     .padding(.vertical, 4).padding(.horizontal, 8)
-                    .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                    .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.s))
                 }
             }
         }
@@ -267,6 +291,7 @@ private struct PullRequestsPane: View {
     @AppStorage("dockBadge") private var dockBadge = true
     @AppStorage("menuBarItem") private var menuBarItem = true
     @AppStorage("notifyNewPrs") private var notifyNew = true
+    @AppStorage("appearance") private var appearance = "dark"
     @State private var denied = false
     @State private var launchAtLogin = false
     @State private var loginItemNeedsApproval = false
@@ -397,6 +422,14 @@ private struct PullRequestsPane: View {
                     Label(loginItemError, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundStyle(Theme.warning)
                 }
+            }
+            Group2(title: "Appearance", help: "Choose whether Multiverse stays dark, light, or follows macOS.") {
+                Picker("Appearance", selection: $appearance) {
+                    Text("Dark").tag("dark")
+                    Text("Light").tag("light")
+                    Text("System").tag("system")
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             Group2(title: "Automatic search", help: "Look for PRs waiting for you automatically. When off, the app only searches when you press Refresh.") {
                 Toggle("Find PRs that need my attention automatically", isOn: $model.settings.autoRefresh)
@@ -593,7 +626,7 @@ private struct AccountPane: View {
                         Text("To sign in, run this in a terminal and follow the instructions, then press “Check again”:").font(.callout)
                         HStack {
                             Text("copilot login --host \(store.auth?.host ?? "github.com")").font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                                .padding(8).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                                .padding(8).background(Theme.raised, in: RoundedRectangle(cornerRadius: Radius.s))
                             Button(copied ? "Copied" : "Copy") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString("copilot login --host \(store.auth?.host ?? "github.com")", forType: .string)

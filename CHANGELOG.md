@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.30.0]
+
+- UI/UX: reduce badge noise in the sidebar and PR header, move the dry-run indicator to the submit bar, and add crisp card borders and consistent corner radii.
+- Review & Threads: refine CommentCard and ThreadCard action hierarchy, add hover feedback on rows and diff links, and make thread file:line links jump to the diff.
+- Diff: add a draggable file-list divider (width persisted) and a keyboard/drag hint footer.
+- Settings: group settings panes into logical sections and add an Appearance picker (Dark, Light, System).
+- Navigation & Help: add Quick Open (`⌘K`) to the main toolbar with diff-size previews and keyboard hints, keycap pills in Shortcuts (`?`), and a structured Welcome sheet.
+
 ## [1.28.2]
 
 - Review: make the suggested review message actionable with a visible Review & submit button that opens the prefilled confirmation form.

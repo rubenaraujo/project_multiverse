@@ -18,14 +18,14 @@ struct Header: View {
                 .buttonStyle(.bordered).disabled(true)
         } else if approveIsPrimary {
             Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(.bordered).tint(Color(nsColor: .systemBlue)).disabled(store.detail == nil).help("⌘↩")
+                .buttonStyle(.bordered).tint(Theme.info).disabled(store.detail == nil).help("⌘↩")
             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
                 .buttonStyle(.borderedProminent).disabled(store.detail == nil).help("The review found nothing to fix")
         } else {
             Button { store.startNow(pr) } label: {
                 phase == .queued ? Label("Queued · start now", systemImage: "clock") : Label(rerunLabel, systemImage: "sparkles")
             }
-            .prominent((store.draft == nil && !accepted) || phase == .queued).tint(Color(nsColor: .systemBlue))
+            .prominent((store.draft == nil && !accepted) || phase == .queued).tint(Theme.info)
             .disabled(store.detail == nil).help("⌘↩")
         }
     }
@@ -94,34 +94,37 @@ struct Header: View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.muted).accessibilityHidden(true)
             copyButton(i.headRefName, id: "branch", help: "Branch \(i.headRefName). Click to copy.", label: "Copy branch name") {
-                Text(i.headRefName).font(Theme.mono).lineLimit(1).truncationMode(.middle)
+                Text(i.headRefName).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
             }
             Text("→").foregroundStyle(Theme.muted)
-            Text(i.baseRefName).font(Theme.mono).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(i.baseRefName).font(.caption.monospaced()).foregroundStyle(Theme.muted).lineLimit(1)
             Text("·").foregroundStyle(Theme.muted)
             copyButton(i.headRefOid, id: "hash", help: "Commit \(i.headRefOid). Click to copy.", label: "Copy commit hash") {
-                Text(String(i.headRefOid.prefix(7))).font(Theme.mono)
+                Text(String(i.headRefOid.prefix(7))).font(.caption.monospaced())
             }
         }
-        .font(.callout).foregroundStyle(Theme.muted)
+        .font(.caption).foregroundStyle(Theme.muted)
     }
 
-    /// Only what deserves attention; routine facts live in the summary line.
+    /// Only what deserves attention gets a badge; routine facts stay quiet inline labels.
     @ViewBuilder private func chips(_ d: PrDetail) -> some View {
-        let accepted = d.draft?.comments.filter { $0.status == "accepted" }.count ?? 0
         let chipsShown = pr.readyToMerge || pr.mergeState == "DIRTY" || pr.mergeState == "BEHIND" || pr.decision != nil || (pr.approvals ?? 0) > 0
-            || accepted > 0 || d.stale || pr.reviewedBefore
+            || d.stale || pr.reviewedBefore
         if chipsShown {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 if pr.readyToMerge { Badge(text: "Ready to merge", color: Theme.accent, icon: "arrow.triangle.merge") }
                 else if pr.mergeState == "DIRTY" { Badge(text: "Has conflicts", color: Theme.danger, icon: "exclamationmark.triangle") }
                 else if pr.mergeState == "BEHIND" { Badge(text: "Behind base", color: Theme.warning, icon: "arrow.down.circle") }
-                if pr.decision == "APPROVED" { Badge(text: "Approved", color: Theme.accent, icon: "checkmark.seal.fill") }
-                else if pr.decision == "CHANGES_REQUESTED" { Badge(text: "Changes requested", color: Theme.danger, icon: "exclamationmark.circle.fill") }
-                else if let n = pr.approvals, n > 0 { Badge(text: "\(n) approval\(n == 1 ? "" : "s")", color: Theme.accent, icon: "hand.thumbsup.fill") }
-                if pr.reviewedBefore && pr.myReview == nil { Badge(text: "You reviewed before", color: Theme.info, icon: "arrow.triangle.2.circlepath") }
-                if accepted > 0 { Badge(text: "\(accepted) accepted to submit", color: Theme.info, icon: "paperplane") }
                 if d.stale { Badge(text: "PR changed since draft", color: Theme.warning, icon: "exclamationmark.triangle") }
+                if pr.decision == "CHANGES_REQUESTED" { Badge(text: "Changes requested", color: Theme.danger, icon: "exclamationmark.circle.fill") }
+                else if pr.decision == "APPROVED" {
+                    Label("Approved", systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(Theme.accent)
+                } else if let n = pr.approvals, n > 0 {
+                    Label("\(n) approval\(n == 1 ? "" : "s")", systemImage: "hand.thumbsup.fill").font(.caption).foregroundStyle(Theme.muted)
+                }
+                if pr.reviewedBefore && pr.myReview == nil {
+                    Label("You reviewed before", systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(Theme.muted)
+                }
             }
         }
     }
@@ -167,7 +170,7 @@ struct Header: View {
             if let d = store.detail { chips(d) }
             ReviewProgress(pr: pr)
         }
-        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, Space.s)
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
         .sheet(isPresented: approving) { ApproveSheet(pr: pr) }
         .confirmationDialog("Discard the AI review of #\(String(pr.number))?", isPresented: $confirmDiscard) {
             Button("Discard AI review", role: .destructive) { Task { await store.discardReview() } }

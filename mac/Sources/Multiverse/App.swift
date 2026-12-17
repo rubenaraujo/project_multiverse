@@ -8,12 +8,21 @@ struct MultiverseApp: App {
     @State private var settings = SettingsModel()
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
     @AppStorage("menuBarItem") private var menuBarItem = true
+    @AppStorage("appearance") private var appearance = "dark"
+
+    private var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": .light
+        case "system": nil
+        default: .dark
+        }
+    }
 
     var body: some Scene {
         WindowGroup("Multiverse", id: "main") {
             RootView()
                 .environment(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(colorScheme)
                 .frame(minWidth: 1040, minHeight: 600)
                 .task { delegate.backend = store.backend; delegate.store = store; settings.store = store; await store.boot() }
         }
@@ -59,7 +68,7 @@ struct MultiverseApp: App {
                                 : "\(store.prs.count) pull requests need your attention")
         }
         Settings {
-            SettingsView().environment(store).environment(settings).preferredColorScheme(.dark)
+            SettingsView().environment(store).environment(settings).preferredColorScheme(colorScheme)
         }
     }
 }
@@ -356,6 +365,10 @@ struct MainView: View {
                 Button { withAnimation(Motion.smooth) { columns = columns == .detailOnly ? .all : .detailOnly } } label: { Label("Toggle sidebar", systemImage: "sidebar.left") }
                     .help("Show or hide the sidebar")
             }.flat()
+            ToolbarItem {
+                Button { store.showPalette = true } label: { Label("Quick Open", systemImage: "magnifyingglass") }
+                    .help("Quick Open (⌘K)")
+            }.flat()
             ToolbarItem { AccountBadge() }.flat()
             ToolbarItem {
                 Button { openSettings() } label: { Label("Settings", systemImage: "gearshape") }
@@ -454,22 +467,40 @@ struct QuickOpen: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(results.enumerated()), id: \.element.id) { i, pr in
                                 Button { choose(pr) } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(pr.title).font(.callout.weight(.medium)).lineLimit(1)
-                                        Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                    HStack(spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(pr.title).font(.callout.weight(.medium)).lineLimit(1)
+                                            Text("\(pr.repo) #\(String(pr.number)) · \(pr.author)").font(.caption).foregroundStyle(Theme.muted)
+                                        }
+                                        Spacer(minLength: 8)
+                                        if let a = pr.additions, let d = pr.deletions {
+                                            HStack(spacing: 3) {
+                                                Text("+\(a)").foregroundStyle(Theme.accent)
+                                                Text("−\(d)").foregroundStyle(Theme.danger)
+                                            }
+                                            .font(.caption.monospacedDigit())
+                                        }
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 7)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
                                     .background(i == highlighted ? Theme.raised : .clear).contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain).id(i)
+                                .onHover { inside in if inside { highlighted = i } }
                             }
                         }
                     }
                     .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
                 }
             }
+            Divider().overlay(Theme.border)
+            HStack(spacing: 12) {
+                Text("↑↓ select · ↩ open · esc close").font(.caption2).foregroundStyle(Theme.muted)
+                Spacer()
+                Text("\(results.count) PR\(results.count == 1 ? "" : "s")").font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 6)
         }
-        .frame(width: 560, height: 380).background(Theme.surface)
+        .frame(width: 560, height: 400).background(Theme.surface)
         .onAppear { focused = true }
     }
 
@@ -498,25 +529,42 @@ struct WelcomeSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Welcome to Multiverse").font(.title2.weight(.semibold))
-            ForEach(points, id: \.title) { p in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: p.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 28).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.title).font(.headline)
-                        Text(p.text).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 44, height: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Welcome to Multiverse").font(.title2.weight(.semibold))
+                    Text("Understand the change. Make the call.").font(.callout).foregroundStyle(Theme.muted)
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(points, id: \.title) { p in
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: p.icon).font(.title3).foregroundStyle(Theme.accent).frame(width: 26).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title).font(.headline)
+                            Text(p.text).font(.callout).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
-            if let login = store.auth?.copilot.login { Text("Copilot signed in as \(login)").font(.callout).foregroundStyle(Theme.muted) }
-            else { Text("Copilot is not signed in yet. Open the account menu in the toolbar.").font(.callout).foregroundStyle(Theme.warning) }
+            .padding(Space.l)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Color.primary.opacity(0.08), lineWidth: 0.75))
+            if let login = store.auth?.copilot.login {
+                Label("Copilot signed in as \(login)", systemImage: "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(Theme.accent)
+            } else {
+                Label("Copilot is not signed in yet. Open the account menu in the toolbar.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(Theme.warning)
+            }
             HStack {
                 Button("Open Settings") { openSettings(); done() }.buttonStyle(.bordered)
                 Spacer()
                 Button("Get started", action: done).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(28).frame(width: 520).background(Theme.background)
+        .padding(26).frame(width: 540).background(Theme.background)
     }
 }
 
@@ -530,16 +578,25 @@ struct ShortcutsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Keyboard shortcuts").font(.title3.weight(.semibold))
-            ForEach(groups, id: \.0) { g in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(g.0).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            ForEach(Array(groups.enumerated()), id: \.element.0) { idx, g in
+                if idx > 0 { Divider().overlay(Theme.border) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(g.0).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     ForEach(g.1, id: \.0) { k in
-                        HStack { Text(k.0).font(Theme.mono).frame(width: 110, alignment: .leading); Text(k.1) }
+                        HStack(spacing: 12) {
+                            Text(k.0)
+                                .font(.caption.monospaced().weight(.medium))
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.s))
+                                .overlay(RoundedRectangle(cornerRadius: Radius.s).stroke(Theme.border, lineWidth: 0.75))
+                                .frame(width: 100, alignment: .leading)
+                            Text(k.1).font(.callout)
+                        }
                     }
                 }
             }
             Text("Single keys are ignored while you type in a text field.").font(.caption).foregroundStyle(Theme.muted)
         }
-        .padding(22).frame(width: 440).background(Theme.background).closeDot()
+        .padding(24).frame(width: 460).background(Theme.background).closeDot()
     }
 }

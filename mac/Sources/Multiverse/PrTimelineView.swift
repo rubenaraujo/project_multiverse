@@ -79,7 +79,8 @@ struct PrTimelineView: View {
             .font(.caption.weight(.medium))
             .padding(.horizontal, Space.m).padding(.vertical, 5)
             .foregroundStyle(on.wrappedValue ? Theme.info : Theme.muted)
-            .background(on.wrappedValue ? Theme.info.opacity(0.16) : Color.white.opacity(0.06), in: Capsule())
+            .background(on.wrappedValue ? Theme.info.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+            .overlay(Capsule().stroke(on.wrappedValue ? Theme.info.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 0.75))
         }
         .buttonStyle(.plain).accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }

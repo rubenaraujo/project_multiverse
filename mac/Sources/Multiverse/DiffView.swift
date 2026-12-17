@@ -10,6 +10,8 @@ struct DiffView: View {
     @State private var collapsed: Set<String> = []
     private static var parsedCache: [String: [DiffFile]] = [:]
     @AppStorage("showFileList") private var showFileList = true
+    @AppStorage("diffFileListWidth") private var fileListWidth: Double = 280
+    @State private var dragStartWidth: Double?
 
     private var current: DiffFile? { files.first { $0.path == store.diffFile } ?? files.first }
     @AppStorage("hideViewed") private var hideViewed = false
@@ -111,9 +113,30 @@ struct DiffView: View {
                 .onKeyPress("k") { move(-1); return .handled }
                 .onKeyPress("u") { nextUnviewed(); return .handled }
                 .onKeyPress("v") { if let c = current { store.toggleViewed(c.path) }; return .handled }
+                Divider().overlay(Theme.border)
+                Text("u next unviewed · v viewed · drag line # to comment")
+                    .font(.caption2).foregroundStyle(Theme.muted)
+                    .lineLimit(1).truncationMode(.tail)
+                    .padding(.horizontal, Space.m).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: 280).background(Theme.surface)
+            .frame(width: min(max(fileListWidth, 210), 440)).background(Theme.surface)
             Divider().overlay(Theme.border)
+                .frame(width: 4)
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                }
+                .onDisappear { NSCursor.arrow.set() }
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { value in
+                            let base = dragStartWidth ?? fileListWidth
+                            if dragStartWidth == nil { dragStartWidth = base }
+                            fileListWidth = min(max(base + value.translation.width, 210), 440)
+                        }
+                        .onEnded { _ in dragStartWidth = nil }
+                )
             }
 
             if !parsed {
@@ -123,6 +146,7 @@ struct DiffView: View {
                          threads: store.detail?.threads.filter { $0.path == f.path } ?? [], me: store.detail?.me ?? "",
                          onMove: move)
                     .id(f.path)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 StateView(icon: "doc.text.magnifyingglass", title: "Empty diff", message: "This PR has no textual changes.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -12,6 +12,7 @@ struct ThreadCard: View {
     @State private var suggestion: ReplySuggestion?
     @State private var suggesting = false
     @State private var error: String?
+    @State private var linkHovered = false
 
     init(thread: ReviewThread, me: String, startsComposing: Bool = false) {
         self.thread = thread; self.me = me; self.startsComposing = startsComposing
@@ -54,11 +55,12 @@ struct ThreadCard: View {
                         Button { Task { await send(body: s.body, resolve: true) } } label: { Label("Send & resolve", systemImage: "checkmark.circle") }
                             .prominent(s.resolve).tint(Theme.accent).disabled(busy)
                         Button { draft = s.body; suggestion = s; composing = true } label: { Label("Edit", systemImage: "pencil") }
-                            .buttonStyle(.bordered).disabled(busy)
+                            .buttonStyle(.borderless).foregroundStyle(Theme.muted).disabled(busy)
                     }
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.info.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.m))
+                .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.info.opacity(0.25), lineWidth: 0.75))
             } else if store.replySuggesting.contains(key) {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drafting a reply…").font(.callout).foregroundStyle(Theme.muted) }
             }
@@ -66,10 +68,30 @@ struct ThreadCard: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Text("\(thread.path):\(thread.line.map(String.init) ?? "?")").font(Theme.mono).foregroundStyle(Theme.info)
-            if !mine { Badge(text: "Started by \(thread.starter)", color: Theme.muted, icon: "person.fill", help: "Another reviewer's thread, not yours") }
-            if thread.isResolved { Badge(text: thread.resolvedBy.map { "Resolved by \($0)" } ?? "Resolved", color: Theme.accent, icon: "checkmark.circle") }
+        HStack(spacing: 8) {
+            Button {
+                store.diffFile = thread.path
+                if let line = thread.line ?? thread.originalLine {
+                    store.focusLine = JumpTarget(path: thread.path, side: thread.diffSide ?? "RIGHT", line: line)
+                }
+                store.tab = .diff
+            } label: {
+                Label("\(thread.path):\(thread.line.map(String.init) ?? "?")", systemImage: "doc.text")
+                    .font(Theme.mono)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(linkHovered ? Theme.info.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
+            }
+            .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
+            .onHover { linkHovered = $0 }
+            if !mine {
+                Label("Started by \(thread.starter)", systemImage: "person.fill")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                    .help("Another reviewer's thread, not yours")
+            }
+            if thread.isResolved {
+                Label(thread.resolvedBy.map { "Resolved by \($0)" } ?? "Resolved", systemImage: "checkmark.circle")
+                    .font(.caption).foregroundStyle(Theme.accent)
+            }
             if thread.isOutdated { Badge(text: "Outdated", color: Theme.muted) }
             if !newIdx.isEmpty && !thread.isResolved {
                 Badge(text: newIdx.count == 1 ? "1 new reply" : "\(newIdx.count) new replies", color: Theme.accent, icon: "arrowshape.turn.up.left.fill",

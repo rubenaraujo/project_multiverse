@@ -83,7 +83,10 @@ struct Card<Content: View>: View {
             .padding(Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
-            .overlay { if let tint { RoundedRectangle(cornerRadius: Radius.m).stroke(tint, lineWidth: 1) } }
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.m)
+                    .stroke(tint?.opacity(0.8) ?? Color.primary.opacity(0.08), lineWidth: tint != nil ? 1 : 0.75)
+            }
     }
 }
 

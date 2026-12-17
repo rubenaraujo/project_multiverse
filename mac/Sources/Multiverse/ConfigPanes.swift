@@ -117,7 +117,7 @@ struct ProfilesPane: View {
                     ForEach(model.settings.profiles) { p in
                         Button { selected = p.id } label: {
                             Text(p.name.isEmpty ? "Untitled" : p.name).frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(8).background(selected == p.id ? Theme.raised : Theme.surface, in: RoundedRectangle(cornerRadius: 7))
+                                .padding(8).background(selected == p.id ? Theme.raised : Theme.surface, in: RoundedRectangle(cornerRadius: Radius.s))
                         }.buttonStyle(.plain)
                     }
                     Button { add() } label: { Label("New profile", systemImage: "plus") }.buttonStyle(.bordered)
