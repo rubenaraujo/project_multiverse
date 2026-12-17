@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer]
 
 - Review: make the suggested review message actionable with a visible Review & submit button that opens the prefilled confirmation form.
 
+## [1.29.0]
+
+- Ask AI: format answers with readable Markdown, keep code and prose selectable, copy complete responses, and prevent duplicate sends while a response is running.
+- Walkthrough: preserve selection across prose and cited code, with more space between source references and code snippets.
+
 ## [1.28.1]
 
 - Review: ignore merge-order dependencies in review verdicts, focus CI messages on checks for the target PR, and don't ask authors to arrange another review.
