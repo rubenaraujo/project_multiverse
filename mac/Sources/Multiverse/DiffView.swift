@@ -526,6 +526,8 @@ struct FileDiff: View {
 struct InlineComment: View {
     @Environment(Store.self) private var store
     let comment: DraftComment
+    @State private var editing: DraftComment?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -543,16 +545,20 @@ struct InlineComment: View {
                 Text(s).font(Theme.mono).padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.addBg, in: RoundedRectangle(cornerRadius: 6))
             }
-            if comment.manual != true, comment.status != "posted", comment.invalid == nil {
+            if comment.status != "posted" {
                 HStack(spacing: 8) {
-                    if comment.status == "pending" {
-                        Button { Task { await store.setStatus(comment, "accepted") } } label: { Label("Accept", systemImage: "checkmark.circle") }
-                            .buttonStyle(.bordered).tint(Theme.accent)
-                        Button { Task { await store.setStatus(comment, "dropped") } } label: { Label("Drop", systemImage: "xmark.circle") }
-                            .buttonStyle(.bordered)
-                    } else {
-                        Button { Task { await store.setStatus(comment, comment.status) } } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                            .buttonStyle(.bordered)
+                    Button { editing = comment } label: { Label("Edit", systemImage: "pencil") }
+                        .buttonStyle(.bordered)
+                    if comment.manual != true && comment.invalid == nil {
+                        if comment.status == "pending" {
+                            Button { Task { await store.setStatus(comment, "accepted") } } label: { Label("Accept", systemImage: "checkmark.circle") }
+                                .buttonStyle(.bordered).tint(Theme.accent)
+                            Button { Task { await store.setStatus(comment, "dropped") } } label: { Label("Drop", systemImage: "xmark.circle") }
+                                .buttonStyle(.bordered)
+                        } else {
+                            Button { Task { await store.setStatus(comment, comment.status) } } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                                .buttonStyle(.bordered)
+                        }
                     }
                 }
                 .controlSize(.small)
@@ -564,6 +570,7 @@ struct InlineComment: View {
         .padding(.vertical, 8).padding(.leading, 128).padding(.trailing, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.background)
+        .sheet(item: $editing) { EditSheet(comment: $0) }
     }
 }
 

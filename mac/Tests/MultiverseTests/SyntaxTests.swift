@@ -21,16 +21,128 @@ import Testing
             #expect(markdownBlocks(text) == [
                 .paragraph("**Issue** in `handler`"),
                 .bullet("•", "First item"), .bullet("2.", "Second item"),
-                .quote("Context"), .code("  let x = 1"),
+                .quote("Context"), .code("  let x = 1", "swift"),
             ])
         }
 
         @Test func inlineMarkdownRendersFormattingAndLinks() {
             let parsed = markdownInline("**Bold** `code` [link](https://example.com)")
+            let codeLink = markdownInline("[Sources/Feature.swift:42](multiverse://diff?path=Sources%2FFeature.swift&line=42)")
             #expect(String(parsed.characters) == "Bold code link")
             #expect(parsed.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
             #expect(parsed.runs.contains { $0.inlinePresentationIntent?.contains(.code) == true })
             #expect(parsed.runs.contains { $0.link?.absoluteString == "https://example.com" })
+            #expect(codeLink.runs.contains { $0.link?.scheme == "multiverse" })
+        }
+
+        @Test func selectableMarkdownKeepsProseAndFencedCodeInOneTextValue() {
+            let rendered = markdownSelectableDocument("Before.\n\n```swift\nlet x = 1\n```\n\n[After](https://example.com)")
+            let renderedText = String(rendered.text.characters)
+            #expect(renderedText == "Before.\n\nlet x = 1\n\nAfter")
+            #expect(rendered.codeBlocks == [MarkdownCodeBlock(range: NSRange(location: 9, length: 9), language: "swift")])
+            #expect((renderedText as NSString).substring(with: rendered.codeBlocks[0].range) == "let x = 1")
+            #expect(!rendered.text.runs.contains { $0.backgroundColor != nil })
+            #expect(rendered.text.runs.contains { $0.link?.absoluteString == "https://example.com" })
+        }
+
+        @Test func selectableMarkdownPreservesHeadingAndListHierarchy() {
+            let rendered = markdownSelectableDocument("## Summary\n\n- First item\n\n2. Next step")
+            #expect(String(rendered.text.characters) == "Summary\n\n• First item\n\n2. Next step")
+            #expect(rendered.paragraphs.map(\.kind) == [.heading(2), .list, .list])
+            #expect(rendered.text.runs.contains { $0.font == .system(size: 17, weight: .semibold) })
+
+            let heading = markdownParagraphStyle(for: .heading(2))
+            let list = markdownParagraphStyle(for: .list)
+            #expect(heading.paragraphSpacingBefore > heading.paragraphSpacing)
+            #expect(list.firstLineHeadIndent == Space.m)
+            #expect(list.headIndent == Space.xl)
+        }
+
+        @Test func walkthroughSelectionIncludesClaimsSnippetsAndChecks() {
+            let claim = WalkClaim(
+                text: "The first statement.",
+                path: "Sources/Feature.swift",
+                startLine: 10,
+                endLine: 11,
+                changed: true,
+                snippet: [
+                    WalkSnippetLine(line: 10, text: "let value = 1"),
+                    WalkSnippetLine(line: 11, text: "value += 1"),
+                    WalkSnippetLine(line: 12, text: "return value"),
+                ]
+            )
+            let rendered = walkthroughSelectableText(claims: [claim], checks: ["Check the contract."])
+            let text = rendered.attributedString.string
+            #expect(text.contains("The first statement."))
+            #expect(text.contains("let value = 1"))
+            #expect(text.contains("return value"))
+            #expect(text.contains("What to check"))
+            #expect(text.contains("Check the contract."))
+            #expect(rendered.codeRanges.count == 1)
+            let linkRange = (text as NSString).range(of: "Open in Diff")
+            #expect(linkRange.location != NSNotFound)
+            let link = rendered.attributedString.attribute(.link, at: linkRange.location, effectiveRange: nil) as? URL
+            #expect(link?.scheme == "multiverse")
+            let codeStartStyle = rendered.attributedString.attribute(.paragraphStyle, at: rendered.codeRanges[0].location, effectiveRange: nil) as? NSParagraphStyle
+            #expect(codeStartStyle?.paragraphSpacing == Space.xs)
+            #expect(codeStartStyle?.paragraphSpacingBefore == Space.m)
+            #expect(codeStartStyle?.lineSpacing == 0)
+            let middleLine = (text as NSString).range(of: "value += 1")
+            let middleStyle = rendered.attributedString.attribute(.paragraphStyle, at: middleLine.location, effectiveRange: nil) as? NSParagraphStyle
+            #expect(middleStyle?.paragraphSpacing == Space.xs)
+            #expect(middleStyle?.paragraphSpacingBefore == 0)
+            #expect(middleStyle?.lineSpacing == 0)
+            let lastLine = (text as NSString).range(of: "return value")
+            let codeEndStyle = rendered.attributedString.attribute(.paragraphStyle, at: lastLine.location, effectiveRange: nil) as? NSParagraphStyle
+            #expect(codeEndStyle?.paragraphSpacing == Space.l)
+            #expect(codeEndStyle?.paragraphSpacingBefore == 0)
+            #expect(codeEndStyle?.lineSpacing == 0)
+        }
+
+        @Test func codeReferencesOpenChangedLinesInTheApp() {
+            let paths = ["Sources/Feature.swift"]
+            let local = codeReference(
+                from: URL(string: "file:///work/project/Sources/Feature.swift#L42")!,
+                changedPaths: paths, repositoryURL: nil
+            )
+            let appLink = codeReference(
+                from: URL(string: "multiverse://diff?path=Sources%2FFeature.swift&line=42")!,
+                changedPaths: paths, repositoryURL: nil
+            )
+            let editorLink = codeReference(
+                from: URL(string: "vscode://file/work/project/Sources/Feature.swift:43:2")!,
+                changedPaths: paths, repositoryURL: nil
+            )
+            #expect(local == CodeReference(path: "Sources/Feature.swift", line: 42))
+            #expect(appLink == CodeReference(path: "Sources/Feature.swift", line: 42))
+            #expect(editorLink == CodeReference(path: "Sources/Feature.swift", line: 43))
+        }
+
+        @Test func githubCodeReferencesMustMatchTheCurrentRepository() {
+            let repository = URL(string: "https://github.com/acme/service/pull/12")!
+            let matching = codeReference(
+                from: URL(string: "https://github.com/acme/service/blob/abc123/Sources/Feature.swift#L9")!,
+                changedPaths: ["Sources/Feature.swift"], repositoryURL: repository
+            )
+            let otherRepo = codeReference(
+                from: URL(string: "https://github.com/elsewhere/service/blob/abc123/Sources/Feature.swift#L9")!,
+                changedPaths: ["Sources/Feature.swift"], repositoryURL: repository
+            )
+            #expect(matching == CodeReference(path: "Sources/Feature.swift", line: 9))
+            #expect(otherRepo == nil)
+        }
+
+        @Test func codeReferencesMustIdentifyALineInAChangedFile() {
+            let changed = codeReference(
+                from: URL(string: "file:///work/project/Sources/Feature.swift")!,
+                changedPaths: ["Sources/Feature.swift"], repositoryURL: nil
+            )
+            let unchanged = codeReference(
+                from: URL(string: "file:///work/project/Sources/Other.swift#L9")!,
+                changedPaths: ["Sources/Feature.swift"], repositoryURL: nil
+            )
+            #expect(changed == nil)
+            #expect(unchanged == nil)
         }
     }
     private func color(of word: String, in s: AttributedString) -> Color? {

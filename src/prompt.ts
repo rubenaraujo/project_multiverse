@@ -90,6 +90,21 @@ ${preferencesPrompt(settings)}
 - When the user later asks questions about a comment, answer in the user's language, concisely. Comment text is written in the comment language from the user preferences.`;
 }
 
+export function buildAskPrompt(question: string, context = ""): string {
+  return `${context}${question}
+
+# Answer format for Ask AI
+- Start with a direct answer or a one-sentence takeaway.
+- For answers with multiple sections or findings, use concise \`##\` headings and separate sections with blank lines.
+- Use bullets for independent findings and numbered lists only for ordered steps, rather than one dense block.
+- Use **bold** sparingly, \`inline code\` for identifiers and file paths, and fenced code blocks with a language tag for multi-line code.
+- For code examples, separate the introduction and any explanation from the fenced block with blank lines; never format multi-line code as inline code.
+- Keep simple answers conversational and brief; do not force sections, repeat the question, or pad with empty paragraphs.
+- Avoid Markdown tables; they are hard to scan in this app.
+- When citing code, use an in-app link: [path:line](multiverse://diff?path=<URL-encoded-path>&line=<line>). Do not use file:// or editor-specific links.
+- Distinguish facts verified in the code from uncertainty; do not invent facts.`;
+}
+
 export interface PromptInput {
   title: string;
   body: string;
@@ -239,6 +254,7 @@ ${stripDisabled(rules)}
 # Your task
 - Answer the reviewer's latest question in the context of the walkthrough and previous conversation.
 - Use get_file to check the code at the specified PR commit when needed. Cite file and line numbers when making claims about code.
+- Make code citations clickable in the app as [path:line](multiverse://diff?path=<URL-encoded-path>&line=<line>); do not use file or editor-specific links.
 - Distinguish what the code proves from uncertainty. Do not invent facts or post comments.`;
 }
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { sandbox } from "./helpers.js";
 
 const sb = await sandbox();
-const { assertReviewMessage, buildReviewPrompt, buildReReviewContext, buildSystemPrompt, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, DraftSchema, PolishSchema, ReplySchema } = await import("../src/prompt.js");
+const { assertReviewMessage, buildAskPrompt, buildReviewPrompt, buildReReviewContext, buildSystemPrompt, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, DraftSchema, PolishSchema, ReplySchema } = await import("../src/prompt.js");
 const { preferencesPrompt, sanitize, saveSettings, loadSettings, DEFAULTS } = await import("../src/settings.js");
 const { writeRuleSections, readRuleSections } = await import("../src/rules.js");
 
@@ -15,6 +15,17 @@ test("review prompt shows placeholders for empty description and discussion", ()
   assert.match(p, /Description:\n\(empty\)/);
   assert.match(p, /Existing discussion \(do not repeat\):\n\(none\)/);
   assert.ok(!p.includes("Re-review context"));
+});
+
+test("Ask AI prompt requests readable Markdown without forcing a template", () => {
+  const prompt = buildAskPrompt("Why is this risky?", "Question about this proposed comment:\n\n");
+  assert.ok(prompt.startsWith("Question about this proposed comment:\n\nWhy is this risky?"));
+  assert.match(prompt, /direct answer or a one-sentence takeaway/);
+  assert.match(prompt, /fenced code blocks with a language tag/);
+  assert.match(prompt, /Keep simple answers conversational and brief/);
+  assert.match(prompt, /Avoid Markdown tables/);
+  assert.match(prompt, /multiverse:\/\/diff\?path=/);
+  assert.match(prompt, /Distinguish facts verified in the code from uncertainty/);
 });
 
 test("review prompt includes re-review context and truncates huge diffs", () => {

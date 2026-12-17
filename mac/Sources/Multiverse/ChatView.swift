@@ -10,32 +10,42 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: Space.l) {
                             if d.chat.isEmpty {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("Ask anything about this PR or the proposed comments. The AI keeps the context of the review.")
-                                        .foregroundStyle(Theme.muted)
+                                VStack(alignment: .leading, spacing: Space.m) {
+                                    VStack(alignment: .leading, spacing: Space.xs) {
+                                        Text("Ask about this pull request")
+                                            .font(.headline)
+                                        Text("Ask anything about this PR or the proposed comments. The AI keeps the context of the review.")
+                                            .font(.callout)
+                                            .foregroundStyle(Theme.muted)
+                                    }
                                     ForEach(["Summarize this PR in a few lines", "What are the riskiest changes?", "Is anything missing, such as tests or docs?"], id: \.self) { q in
                                         Button { ask(q, chatCount: d.chat.count) } label: { Label(q, systemImage: "sparkles") }
                                             .buttonStyle(.bordered).disabled(store.asking)
                                     }
                                 }
+                                .padding(Space.l)
+                                .frame(maxWidth: 720, alignment: .leading)
+                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+                                .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border))
                             }
                             ForEach(d.chat) { m in
                                 VStack(alignment: .leading, spacing: 4) {
                                     if let cid = m.commentId, let c = d.comments.first(where: { $0.id == cid }) {
                                         Text("About: \(c.title)").font(.caption).foregroundStyle(Theme.muted)
                                     }
-                                    MessageBubble(message: m)
+                                    MessageBubble(message: m, presentation: .conversation)
                                 }.id(m.id)
                             }
                             if let pendingMessage, d.chat.count == pendingMessage.previousCount {
-                                MessageBubble(role: "user", content: pendingMessage.content).id(pendingMessage.id)
+                                MessageBubble(role: "user", content: pendingMessage.content, presentation: .conversation).id(pendingMessage.id)
                             }
                             if store.asking { HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(Theme.muted) }.id("busy") }
                         }
-                        .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
+                        .padding(Space.l).frame(maxWidth: 760).frame(maxWidth: .infinity)
                     }
+                    .textSelection(.enabled)
                     .onChange(of: d.chat.count) { _, _ in animate { proxy.scrollTo(d.chat.last?.id, anchor: .bottom) } }
                     .onChange(of: pendingMessage?.id) { _, id in
                         if let id { animate { proxy.scrollTo(id, anchor: .bottom) } }
@@ -45,7 +55,7 @@ struct ChatView: View {
                 QuestionField(text: $question, busy: store.asking) {
                     ask(question, chatCount: d.chat.count)
                 }
-                .padding(14).frame(maxWidth: 860).frame(maxWidth: .infinity)
+                .padding(Space.m).frame(maxWidth: 760).frame(maxWidth: .infinity)
             }
         } else {
             StateView(icon: "sparkles", title: "Run a review first", message: "Questions need the review context. Use “Run review” above.")

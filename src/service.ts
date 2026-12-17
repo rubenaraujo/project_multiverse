@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { answerWalkthroughQuestion, ask, generateDraft, generateWalkthrough, polishComment, validateComment, suggestThreadReply, type Progress } from "./ai.js";
 import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, suppressDroppedComments, toDraft, withDraftLock, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
-import { buildReReviewContext, buildReviewPrompt } from "./prompt.js";
+import { buildAskPrompt, buildReReviewContext, buildReviewPrompt } from "./prompt.js";
 import { currentUser, getChecks, getDiff, getFile, getHeadSha, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
 import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, walkthroughQuestionPrompt, type Decision, type WalkChatMessage, type Walkthrough } from "./walkthrough.js";
 import { logWarn } from "./log.js";
@@ -101,9 +101,10 @@ export function askQuestion(pr: PrRef, question: string, commentId?: string, onP
     if (!draft?.sessionId) throw new Error("No AI review for this PR yet; run a review first");
     const comment = commentId ? draft.comments.find((c) => c.id === commentId) : undefined;
     if (commentId && !comment) throw new Error(`Unknown comment ${commentId}`);
-    const prompt = comment
-      ? `Question about this proposed comment (${comment.path}:${comment.line}, ${comment.severity}):\n"""\n${comment.body}\n"""\n\n${question}`
-      : question;
+    const context = comment
+      ? `Question about this proposed comment (${comment.path}:${comment.line}, ${comment.severity}):\n"""\n${comment.body}\n"""\n\n`
+      : "";
+    const prompt = buildAskPrompt(question, context);
     const now = () => new Date().toISOString();
     const asked = now();
     const answer = await ask(pr, draft.headSha, draft.sessionId, prompt, onProgress);

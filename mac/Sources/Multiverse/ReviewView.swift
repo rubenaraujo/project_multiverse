@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ReviewView: View {
@@ -410,29 +411,93 @@ struct PendingChatMessage: Identifiable, Equatable {
 }
 
 struct MessageBubble: View {
-    private let role: String
-    private let content: String
-
-    init(message: ChatMessage) {
-        role = message.role
-        content = message.content
+    enum Presentation: Equatable {
+        case standard
+        case conversation
     }
 
-    init(role: String, content: String) {
+    private let role: String
+    private let content: String
+    private let presentation: Presentation
+    @State private var copied = false
+    @State private var copyFailed = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
+
+    init(message: ChatMessage, presentation: Presentation = .standard) {
+        role = message.role
+        content = message.content
+        self.presentation = presentation
+    }
+
+    init(role: String, content: String, presentation: Presentation = .standard) {
         self.role = role
         self.content = content
+        self.presentation = presentation
     }
 
     var body: some View {
         let user = role == "user"
-        VStack(alignment: .leading, spacing: 3) {
-            Text(user ? "You" : "AI").font(.caption.weight(.semibold)).foregroundStyle(user ? Theme.info : Theme.accent)
-            MarkdownContent(text: content)
+        let isConversation = presentation == .conversation
+        let showsBubble = !isConversation || user
+        let shape = RoundedRectangle(cornerRadius: Radius.m)
+        let bubble = VStack(alignment: .leading, spacing: Space.xs) {
+            HStack {
+                Text(user ? "You" : "AI").font(.caption.weight(.semibold)).foregroundStyle(user ? Theme.info : Theme.accent)
+                Spacer()
+                if !user {
+                    Button(action: copyResponse) {
+                        Image(systemName: copyFailed ? "exclamationmark.triangle" : copied ? "checkmark" : "doc.on.doc")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(copyFailed ? Theme.danger : Theme.muted)
+                    .help(copyFailed ? "Couldn’t copy response" : copied ? "Copied" : "Copy response")
+                    .accessibilityLabel(copyFailed ? "Couldn’t copy response" : copied ? "Response copied" : "Copy response")
+                    .accessibilityHint("Copies the complete answer as Markdown.")
+                }
+            }
+            SelectableMarkdownContent(text: content)
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(user ? Theme.raised : Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
-        .accessibilityElement(children: .combine)
+        .padding(isConversation ? (user ? Space.m : 0) : 10)
+        .frame(maxWidth: user && isConversation ? 560 : .infinity, alignment: .leading)
+        .background(
+            showsBubble ? (user && isConversation ? Theme.info.opacity(0.10) : (user ? Theme.raised : Theme.surface)) : .clear,
+            in: shape
+        )
+        .overlay {
+            if showsBubble {
+                shape.stroke(user && isConversation ? Theme.info.opacity(0.24) : Theme.border)
+            }
+        }
+        .accessibilityElement(children: user ? .combine : .contain)
+
+        if user && isConversation {
+            HStack {
+                Spacer(minLength: Space.xl)
+                bubble
+            }
+        } else {
+            bubble
+        }
+    }
+
+    private func copyResponse() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        guard pasteboard.setString(content, forType: .string) else {
+            copyFailed = true
+            copied = false
+            return
+        }
+
+        copyFailed = false
+        copied = true
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            copied = false
+        }
     }
 }
 
@@ -444,7 +509,7 @@ struct QuestionField: View {
         HStack {
             TextField("Ask a question…", text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4)
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
-                .onSubmit(send)
+                .onSubmit { if !busy { send() } }
             Button(action: send) { Image(systemName: "arrow.up") }
                 .buttonStyle(.borderedProminent).disabled(busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Send question")

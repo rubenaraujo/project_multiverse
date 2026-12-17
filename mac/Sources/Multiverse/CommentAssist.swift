@@ -13,6 +13,7 @@ struct CommentAssist: View {
     var enabled = true
     var suggests = true
     var checks = true
+    var leadingAction: AnyView? = nil
 
     @State private var checking = false
     @State private var rewriting = false
@@ -27,6 +28,7 @@ struct CommentAssist: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
+                if let leadingAction { leadingAction }
                 if checks {
                     Button { Task { await check() } } label: {
                         if checking { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…") } }

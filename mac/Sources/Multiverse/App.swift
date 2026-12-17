@@ -242,6 +242,25 @@ struct RootView: View {
             }
         }
         .animation(Motion.quick, value: store.updater.readyVersion)
+        .environment(\.openURL, OpenURLAction { url in
+            let scheme = url.scheme?.lowercased() ?? ""
+            let inAppCodeLink = ["multiverse", "file", "vscode", "cursor"].contains(scheme)
+            let repositoryURL = store.selected.flatMap { URL(string: $0.url) }
+            let githubCodeLink = ["http", "https"].contains(scheme)
+                && url.host?.lowercased() == repositoryURL?.host?.lowercased()
+                && url.pathComponents.contains("blob")
+            guard inAppCodeLink || githubCodeLink else { return .systemAction }
+            let paths = store.detail.map { parseDiff($0.diff).map(\.path) } ?? []
+            if let reference = codeReference(from: url, changedPaths: paths, repositoryURL: repositoryURL) {
+                store.openInDiff(reference.path, line: reference.line)
+                return .handled
+            }
+            if inAppCodeLink {
+                store.show("This code link is not available in the current PR diff.")
+                return .handled
+            }
+            return .systemAction
+        })
         .overlay(alignment: .bottom) {
             if let t = store.toast {
                 HStack(spacing: 10) {
