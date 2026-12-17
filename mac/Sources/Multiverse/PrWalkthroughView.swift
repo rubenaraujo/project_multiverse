@@ -74,7 +74,7 @@ func walkthroughSelectableText(claims: [WalkClaim], checks: [String]) -> Walkthr
                 ]))
             }
         }
-        append(reference, style: paragraphStyle(spacingAfter: hasSnippet ? Space.s : Space.l))
+        append(reference, style: paragraphStyle(spacingAfter: Space.l))
 
         if hasSnippet {
             let code = NSMutableAttributedString()
@@ -101,7 +101,7 @@ func walkthroughSelectableText(claims: [WalkClaim], checks: [String]) -> Walkthr
             output.addAttribute(
                 .paragraphStyle,
                 value: paragraphStyle(
-                    spacingBefore: Space.m,
+                    spacingBefore: Space.l,
                     spacingAfter: Space.xs,
                     headIndent: Space.m,
                     firstLineHeadIndent: Space.m,

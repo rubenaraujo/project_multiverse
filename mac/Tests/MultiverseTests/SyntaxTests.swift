@@ -83,9 +83,12 @@ import Testing
             #expect(linkRange.location != NSNotFound)
             let link = rendered.attributedString.attribute(.link, at: linkRange.location, effectiveRange: nil) as? URL
             #expect(link?.scheme == "multiverse")
+            let referenceRange = (text as NSString).range(of: "Sources/Feature.swift:10–11")
+            let referenceStyle = rendered.attributedString.attribute(.paragraphStyle, at: referenceRange.location, effectiveRange: nil) as? NSParagraphStyle
+            #expect(referenceStyle?.paragraphSpacing == Space.l)
             let codeStartStyle = rendered.attributedString.attribute(.paragraphStyle, at: rendered.codeRanges[0].location, effectiveRange: nil) as? NSParagraphStyle
             #expect(codeStartStyle?.paragraphSpacing == Space.xs)
-            #expect(codeStartStyle?.paragraphSpacingBefore == Space.m)
+            #expect(codeStartStyle?.paragraphSpacingBefore == Space.l)
             #expect(codeStartStyle?.lineSpacing == 0)
             let middleLine = (text as NSString).range(of: "value += 1")
             let middleStyle = rendered.attributedString.attribute(.paragraphStyle, at: middleLine.location, effectiveRange: nil) as? NSParagraphStyle
