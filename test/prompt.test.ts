@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { sandbox } from "./helpers.js";
 
 const sb = await sandbox();
-const { buildReviewPrompt, buildSystemPrompt, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, DraftSchema, PolishSchema, ReplySchema } = await import("../src/prompt.js");
+const { assertReviewMessage, buildReviewPrompt, buildReReviewContext, buildSystemPrompt, buildPolishSystemPrompt, buildValidateSystemPrompt, ValidateSchema, DraftSchema, PolishSchema, ReplySchema } = await import("../src/prompt.js");
 const { preferencesPrompt, sanitize, saveSettings, loadSettings, DEFAULTS } = await import("../src/settings.js");
 const { writeRuleSections, readRuleSections } = await import("../src/rules.js");
 
@@ -22,6 +22,33 @@ test("review prompt includes re-review context and truncates huge diffs", () => 
   const big = buildReviewPrompt({ ...base, diff: "x".repeat(500_000) });
   assert.match(big, /\[diff truncated at 400000 characters\]/);
   assert.ok(big.length < 410_000);
+});
+
+test("re-review context requires checking resolved and open reviewer threads against current code", () => {
+  const context = buildReReviewContext([
+    {
+      path: "src/role.ts", line: 12, isResolved: true, resolvedBy: "me",
+      comments: [{ author: "me", body: "The role mapping still trusts the wrong account." }],
+    },
+    {
+      path: "src/policy.ts", line: 8, isResolved: false,
+      comments: [
+        { author: "me", body: "This policy may allow access." },
+        { author: "author", body: "I changed the condition." },
+      ],
+    },
+    {
+      path: "src/other.ts", line: 3, isResolved: true,
+      comments: [{ author: "someone-else", body: "Unrelated review." }],
+    },
+  ], "me");
+  assert.match(context!, /resolved by me thread at src\/role\.ts:12/);
+  assert.match(context!, /workflow state, not evidence that the underlying issue was fixed/);
+  assert.match(context!, /The role mapping still trusts the wrong account/);
+  assert.match(context!, /open thread at src\/policy\.ts:8/);
+  assert.match(context!, /author\/other: I changed the condition/);
+  assert.ok(!context!.includes("Unrelated review"));
+  assert.equal(buildReReviewContext([], "me"), undefined);
 });
 
 test("review prompt uses sibling PR diffs as context without reviewing them", () => {
@@ -60,6 +87,8 @@ test("system prompt contains rules but never switched-off rules", async () => {
   assert.match(sys, /# Review rules/);
   assert.ok(!sys.includes(item.text));
   assert.match(sys, /You never post anything/);
+  assert.match(sys, /The recommendation is the GitHub review verdict, not a count of proposed inline comments/);
+  assert.match(sys, /For Comment, always provide a concise, actionable reviewMessage/);
   assert.match(await buildPolishSystemPrompt("acme/shop"), /polish a pull request comment/);
   assert.match(await buildValidateSystemPrompt("acme/shop"), /Use get_file/);
   assert.equal(ValidateSchema.safeParse({ verdict: "maybe", explanation: "x" }).success, false);
@@ -81,11 +110,24 @@ test("the JSON schema sent to the model has no min/max (the API rejects them on 
 });
 
 test("DraftSchema accepts a valid draft and rejects bad enums", () => {
-  const ok = { comments: [{ title: "t", path: "a", line: 1, startLine: null, side: "RIGHT", severity: "blocker", body: "b", suggestion: null }], considered: 1, dropped: 0, skimmed: [], summary: "s", recommendation: "comment" };
+  const ok = { comments: [{ title: "t", path: "a", line: 1, startLine: null, side: "RIGHT", severity: "blocker", body: "b", suggestion: null }], considered: 1, dropped: 0, skimmed: [], summary: "s", recommendation: "comment", reviewMessage: "Please investigate the failing check." };
   assert.ok(DraftSchema.safeParse(ok).success);
   assert.ok(!DraftSchema.safeParse({ ...ok, recommendation: "merge" }).success);
   assert.ok(!DraftSchema.safeParse({ ...ok, comments: [{ ...ok.comments[0], side: "MIDDLE" }] }).success);
+  assert.ok(!DraftSchema.safeParse(({ ...ok, reviewMessage: undefined })).success);
   assert.ok(PolishSchema.safeParse({ body: "x", suggestion: null, note: null }).success);
+});
+
+test("recommendations that need a review body cannot yield an empty Comment or Request changes submission", () => {
+  const baseOutput = {
+    comments: [], considered: 0, dropped: 0, skimmed: [], summary: "Assessment",
+    recommendation: "comment" as const, reviewMessage: null,
+  };
+  assert.throws(() => assertReviewMessage(baseOutput), /comment recommendation needs a review message/);
+  assert.throws(() => assertReviewMessage({ ...baseOutput, recommendation: "request_changes" }), /request changes recommendation needs a review message/);
+  assert.equal(assertReviewMessage({ ...baseOutput, reviewMessage: "Please resolve the failed CI check." }).reviewMessage,
+    "Please resolve the failed CI check.");
+  assert.equal(assertReviewMessage({ ...baseOutput, recommendation: "approve" }).recommendation, "approve");
 });
 
 test("settings persist, fall back to defaults on corrupt files and keep posting on by default", async () => {

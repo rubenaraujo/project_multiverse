@@ -106,6 +106,7 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
          "comments":[{"id":"c","title":"t","path":"a","line":2,"side":"RIGHT","severity":"optional","body":"b","status":"accepted","edited":false,"headSha":"new"}]}
         """.data(using: .utf8)!
         var draft = try JSONDecoder().decode(Draft.self, from: json)
+        #expect(draft.reviewMessage == nil)
         #expect(!draft.hasStaleAcceptedInline(head: "new"))
         #expect(draft.hasStaleAcceptedInline(head: "later"))
         draft.comments[0].headSha = nil
@@ -121,14 +122,30 @@ private func pr(_ o: (inout PendingPr) -> Void = { _ in }) -> PendingPr {
          "diff":"d","checks":[{"name":"ci","state":"SUCCESS"}],
          "threads":[{"id":"T1","isResolved":true,"resolvedBy":"me","isOutdated":false,"path":"a.ts","line":3,"originalLine":null,"startLine":null,"diffSide":"RIGHT",
                      "comments":[{"author":"me","body":"x","createdAt":"2024"}]}],
-         "draft":{"key":"acme/shop#7","sessionId":"s","headSha":"abc","summary":"ok","recommendation":"approve","considered":1,"dropped":0,"skimmed":[],
+         "draft":{"key":"acme/shop#7","sessionId":"s","headSha":"abc","summary":"ok","recommendation":"comment","reviewMessage":"Please resolve the failing check.","considered":1,"dropped":0,"skimmed":[],
                   "comments":[{"id":"c1","title":"t","path":"a.ts","line":3,"side":"RIGHT","severity":"blocker","body":"b","status":"pending","edited":false}],"chat":[]},
          "me":"me","stale":false}
         """.data(using: .utf8)!
         let d = try JSONDecoder().decode(PrDetail.self, from: json)
         #expect(d.threads[0].resolvedBy == "me" && d.threads[0].isResolved)
         #expect(d.draft?.comments[0].manual == nil)
+        #expect(d.draft?.reviewMessage == "Please resolve the failing check.")
+        #expect(d.draft?.suggestedReviewEvent == "COMMENT")
         #expect(d.checks == [Check(name: "ci", state: "SUCCESS")])
+    }
+
+    @Test func suggestedReviewEventFollowsTheDraftRecommendation() throws {
+        let json = """
+        {"key":"k","sessionId":"s","headSha":"h","summary":"","recommendation":"approve","considered":0,"dropped":0,"skimmed":[],"comments":[],"chat":[]}
+        """.data(using: .utf8)!
+        let approved = try JSONDecoder().decode(Draft.self, from: json)
+        #expect(approved.suggestedReviewEvent == "APPROVE")
+
+        let requestChangesJSON = String(decoding: json, as: UTF8.self)
+            .replacingOccurrences(of: "\"approve\"", with: "\"request_changes\"")
+        let requestChanges = try JSONDecoder().decode(Draft.self, from: Data(requestChangesJSON.utf8))
+        #expect(requestChanges.suggestedReviewEvent == "REQUEST_CHANGES")
+        #expect(requestChanges.reviewMessage == nil)
     }
 
     @Test func detailWithoutADraftDecodes() throws {

@@ -44,6 +44,7 @@ struct ReviewView: View {
                 }
                 .padding(.horizontal, Space.l)
                 if let d = store.draft {
+                    let hasReviewMessage = d.reviewMessage?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                     if store.detail?.stale == true, !d.sessionId.isEmpty, let pr = store.selected {
                         Card {
                             HStack(spacing: 10) {
@@ -56,8 +57,28 @@ struct ReviewView: View {
                         }
                     }
                     if !d.sessionId.isEmpty { SummaryCard(draft: d) }
+                    if let reviewMessage = d.reviewMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !reviewMessage.isEmpty {
+                        Card {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Suggested review message").font(.headline)
+                                    Spacer()
+                                    Button { store.submitting = true } label: { Label("Edit message", systemImage: "pencil") }
+                                        .buttonStyle(.bordered)
+                                        .help("Review and edit this message before submitting")
+                                }
+                                MarkdownContent(text: reviewMessage)
+                            }
+                        }
+                    }
                     if d.comments.isEmpty && !d.sessionId.isEmpty {
-                        Card { Label("No new comments proposed. See the summary for the review's assessment.", systemImage: "text.bubble").foregroundStyle(Theme.muted) }
+                        Card {
+                            Label(
+                                hasReviewMessage ? "No inline comments proposed. A review message is ready above." : "No new comments proposed. See the summary for the review's assessment.",
+                                systemImage: "text.bubble"
+                            )
+                            .foregroundStyle(Theme.muted)
+                        }
                     }
                     if d.comments.count > 1 { filterBar.padding(.horizontal, Space.l) }
                     if filtered.isEmpty && !d.comments.isEmpty {
@@ -174,13 +195,15 @@ private struct SummaryCard: View {
         case "request_changes": ("Request changes", Theme.danger)
         default: ("Comment", Theme.info)
         }
+        let hasReviewMessage = draft.reviewMessage?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Summary").font(.headline)
                     Badge(text: "Suggested: \(label)", color: color)
                     Spacer()
-                    Text("\(draft.comments.count) proposed · \(draft.dropped) filtered out").font(.caption).foregroundStyle(Theme.muted)
+                    Text("\(draft.comments.count) inline comments · \(draft.dropped) filtered out\(hasReviewMessage ? " · review message ready" : "")")
+                        .font(.caption).foregroundStyle(Theme.muted)
                 }
                 MarkdownContent(text: draft.summary)
             }

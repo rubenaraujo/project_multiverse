@@ -70,18 +70,21 @@ export async function submit(pr: PrRef, draft: Draft, req: SubmitRequest): Promi
     throw new Error("The PR changed while reviewing. Drop outdated inline comments before submitting.");
   }
   else payload.commit_id = head;
+  let postedReview = false;
   if (payload.comments.length || payload.body || payload.event !== "COMMENT") {
     const dir = await mkdtemp(join(tmpdir(), "pr-review-"));
     try {
       const f = join(dir, "review.json");
       await writeFile(f, JSON.stringify(payload));
       await gh(["api", "--include", "--method", "POST", `repos/${slug(pr)}/pulls/${pr.number}/reviews`, "--input", f]);
+      postedReview = true;
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   }
   // Posted comments are never sent again, even if the user submits another review from this draft.
   for (const c of draft.comments) if (c.status === "accepted") c.status = "posted";
+  if (postedReview) draft.reviewMessage = undefined;
   // A draft made only to submit (no AI review, no comments) is not kept, so the PR still counts as not reviewed by the app.
   if (draft.sessionId || draft.comments.length) {
     draft.submittedAt = new Date().toISOString();

@@ -43,11 +43,15 @@ export interface Draft {
   createdAt: string;
   summary: string;
   recommendation: DraftOutput["recommendation"];
+  /** AI-proposed GitHub review body, distinct from the private assessment summary. */
+  reviewMessage?: string;
   considered: number;
   dropped: number;
   skimmed: string[];
   comments: DraftComment[];
   chat: ChatMessage[];
+  /** Signatures of AI comments the user dropped, carried across review reruns. */
+  suppressedComments: string[];
   /** When a review was last posted to GitHub from this draft. */
   submittedAt?: string;
 }
@@ -93,9 +97,26 @@ export function toDraft(key: string, headSha: string, sessionId: string, out: Dr
   });
   return {
     key, headSha, sessionId, createdAt: new Date().toISOString(), summary: out.summary,
-    recommendation: out.recommendation, considered: out.considered, dropped: out.dropped, skimmed: out.skimmed,
-    comments, chat: [],
+    recommendation: out.recommendation, reviewMessage: out.reviewMessage?.trim() || undefined,
+    considered: out.considered, dropped: out.dropped, skimmed: out.skimmed,
+    comments, chat: [], suppressedComments: [],
   };
+}
+
+function commentSignature(c: Pick<DraftComment, "path" | "title" | "body">): string {
+  const normalize = (s: string) => s.trim().replace(/\s+/g, " ");
+  return JSON.stringify([c.path.trim(), normalize(c.title).toLowerCase(), normalize(c.body)]);
+}
+
+/** Removes previously dropped AI findings while retaining their signatures for subsequent reruns. */
+export function suppressDroppedComments(draft: Draft, previous: Draft | null): Draft {
+  const suppressed = new Set(previous?.suppressedComments ?? []);
+  for (const comment of previous?.comments ?? []) {
+    if (comment.status === "dropped" && !comment.manual) suppressed.add(commentSignature(comment));
+  }
+  draft.suppressedComments = [...suppressed];
+  draft.comments = draft.comments.filter((comment) => comment.manual || !suppressed.has(commentSignature(comment)));
+  return draft;
 }
 
 export type CommentPatch = Partial<Pick<DraftComment, "status" | "body" | "suggestion" | "severity">>;
@@ -173,7 +194,7 @@ export interface NewComment {
 export function emptyDraft(key: string, headSha: string): Draft {
   return {
     key, headSha, sessionId: "", createdAt: new Date().toISOString(), summary: "", recommendation: "comment",
-    considered: 0, dropped: 0, skimmed: [], comments: [], chat: [],
+    considered: 0, dropped: 0, skimmed: [], comments: [], chat: [], suppressedComments: [],
   };
 }
 
@@ -230,7 +251,7 @@ export async function discardAiReview(key: string): Promise<Draft | null> {
     }
     return null;
   }
-  const kept: Draft = { ...d, sessionId: "", summary: "", considered: 0, dropped: 0, skimmed: [], comments: manual, chat: [] };
+  const kept: Draft = { ...d, sessionId: "", summary: "", reviewMessage: undefined, considered: 0, dropped: 0, skimmed: [], comments: manual, chat: [], suppressedComments: [] };
   await saveDraft(kept);
   return kept;
 }

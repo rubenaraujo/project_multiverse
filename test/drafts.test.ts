@@ -8,12 +8,14 @@ const { indexDiff, isLineInDiff, fileDiff } = await import("../src/diff.js");
 
 const out = (o: any = {}) => ({
   comments: [{ title: "t", path: "src/a.py", line: 2, startLine: null, side: "RIGHT" as const, severity: "blocker" as const, body: "b", suggestion: null }],
-  considered: 2, dropped: 1, skimmed: [], summary: "s", recommendation: "comment" as const, ...o,
+  considered: 2, dropped: 1, skimmed: [], summary: "s", recommendation: "comment" as const,
+  reviewMessage: "Please investigate the failing check.", ...o,
 });
 
 test("drafts round-trip through disk and keys with odd characters are safe", async () => {
   const key = "ghe.example.com/acme/shop#12";
   const draft = d.toDraft(key, "abc", "s", out(), DIFF);
+  assert.equal(draft.reviewMessage, "Please investigate the failing check.");
   await d.saveDraft(draft);
   assert.deepEqual(await d.loadDraft(key), JSON.parse(JSON.stringify(draft)));
   assert.equal(await d.loadDraft("never/saved#1"), null);
@@ -41,9 +43,28 @@ test("a comment on a line outside the diff is flagged, a range needs both ends i
 
 test("recommendation is preserved when there are no new comments", () => {
   assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [] }), DIFF).recommendation, "comment");
-  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "request_changes" }), DIFF).recommendation, "request_changes");
-  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "approve" }), DIFF).recommendation, "approve");
+  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "request_changes", reviewMessage: null }), DIFF).recommendation, "request_changes");
+  assert.equal(d.toDraft("k#1", "h", "s", out({ comments: [], recommendation: "approve", reviewMessage: null }), DIFF).recommendation, "approve");
   assert.equal(d.toDraft("k#1", "h", "s", out(), DIFF).recommendation, "comment");
+});
+
+test("dropped AI comments stay suppressed across reruns when line numbers or whitespace change", () => {
+  const comment = { ...out().comments[0], title: "Handle missing value", body: "This can crash\nwhen value is missing." };
+  const previous = d.toDraft("k#1", "old", "s1", out({ comments: [comment] }), DIFF);
+  previous.comments[0].status = "dropped";
+
+  const rerun = d.toDraft("k#1", "new", "s2", out({ comments: [
+    { ...comment, line: 3, title: "  HANDLE   MISSING VALUE ", body: "This can crash when value is missing." },
+    { ...comment, title: "Different finding", body: "This is a different issue." },
+  ] }), DIFF);
+  d.suppressDroppedComments(rerun, previous);
+  assert.deepEqual(rerun.comments.map((c) => c.title), ["Different finding"]);
+  assert.equal(rerun.suppressedComments.length, 1);
+
+  const nextRerun = d.toDraft("k#1", "newer", "s3", out({ comments: [{ ...comment, line: 4 }] }), DIFF);
+  d.suppressDroppedComments(nextRerun, rerun);
+  assert.equal(nextRerun.comments.length, 0);
+  assert.equal(nextRerun.suppressedComments.length, 1);
 });
 
 test("patchComment validates ids, edits flag only on real changes, suggestion can be cleared", () => {
@@ -84,6 +105,7 @@ test("discardAiReview keeps manual comments only and deletes empty drafts", asyn
   assert.equal(kept?.sessionId, "");
   assert.deepEqual(kept?.comments.map((c) => c.body), ["mine"]);
   assert.equal(kept?.summary, "");
+  assert.equal(kept?.reviewMessage, undefined);
   const only = d.toDraft("acme/discard#2", "h", "sess", out(), DIFF);
   await d.saveDraft(only);
   assert.equal(await d.discardAiReview("acme/discard#2"), null);

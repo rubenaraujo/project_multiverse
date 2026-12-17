@@ -37,9 +37,12 @@ test("commentText appends a suggestion block", () => {
 });
 
 test("dry run builds the payload and calls nothing", async () => {
-  const r = await submit(pr, draft(), { event: "COMMENT", dryRun: true });
+  const d = draft();
+  d.reviewMessage = "Please resolve the blocker.";
+  const r = await submit(pr, d, { event: "COMMENT", dryRun: true });
   assert.equal(r.dryRun, true);
   assert.equal(r.payload.comments.length, 1);
+  assert.equal(d.reviewMessage, "Please resolve the blocker.");
   assert.deepEqual(await sb.calls(), []);
 });
 
@@ -63,8 +66,10 @@ test("live submit posts one review with accepted comments and freezes them", asy
   assert.equal(sent.body, "overall");
   assert.deepEqual(sent.comments.map((c: any) => c.path + ":" + c.line), ["a.ts:3"]);
   assert.deepEqual(d.comments.map((c) => c.status), ["posted", "pending"]);
+  assert.equal(d.reviewMessage, undefined);
   const saved = await loadDraft(KEY);
   assert.ok(saved?.submittedAt);
+  assert.equal(saved?.reviewMessage, undefined);
 });
 
 test("general PR comments are included in the review body and do not depend on the draft head", async () => {
@@ -82,6 +87,20 @@ test("general PR comments are included in the review body and do not depend on t
   const sent = JSON.parse((await sb.calls()).find((c) => c.args.includes("--method"))!.input!);
   assert.equal(sent.body, r.payload.body);
   assert.deepEqual(d.comments.map((c) => c.status), ["posted"]);
+});
+
+test("a suggested review body submits as a Comment even with no inline comments", async () => {
+  const d = emptyDraft(KEY, "abc1234def");
+  d.sessionId = "s1";
+  const body = "Please resolve the failing CI check and complete CloudTrail verification.";
+  d.reviewMessage = body;
+  const r = await submit(pr, d, { event: "COMMENT", body });
+  assert.equal(r.payload.event, "COMMENT");
+  assert.equal(r.payload.body, body);
+  assert.deepEqual(r.payload.comments, []);
+  const post = (await sb.calls()).find((c) => c.args.includes("--method"))!;
+  assert.equal(JSON.parse(post.input!).body, body);
+  assert.equal((await loadDraft(KEY))?.reviewMessage, undefined);
 });
 
 test("a second submit does not resend posted comments", async () => {

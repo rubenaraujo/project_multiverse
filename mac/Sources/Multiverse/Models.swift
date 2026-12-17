@@ -137,11 +137,20 @@ struct Draft: Codable {
     let headSha: String
     let summary: String
     let recommendation: String
+    let reviewMessage: String?
     let considered: Int
     let dropped: Int
     let skimmed: [String]
     var comments: [DraftComment]
     var chat: [ChatMessage]
+
+    var suggestedReviewEvent: String {
+        switch recommendation {
+        case "approve": "APPROVE"
+        case "request_changes": "REQUEST_CHANGES"
+        default: "COMMENT"
+        }
+    }
 
     func hasStaleAcceptedInline(head: String) -> Bool {
         comments.contains { $0.status == "accepted" && $0.scope != "general" && $0.invalid == nil && ($0.headSha ?? headSha) != head }

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { answerWalkthroughQuestion, ask, generateDraft, generateWalkthrough, polishComment, validateComment, suggestThreadReply, type Progress } from "./ai.js";
-import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, toDraft, withDraftLock, type Draft, type NewComment } from "./drafts.js";
+import { addManualComment, checkInline, deleteManualComment, emptyDraft, loadDraft, saveDraft, suppressDroppedComments, toDraft, withDraftLock, type Draft, type NewComment } from "./drafts.js";
 import { fileDiff, indexDiff } from "./diff.js";
-import { buildReviewPrompt } from "./prompt.js";
+import { buildReReviewContext, buildReviewPrompt } from "./prompt.js";
 import { currentUser, getChecks, getDiff, getFile, getHeadSha, getInfo, getThreads, prKey, type PrRef } from "./prs.js";
 import { clearDecisions, loadWalkthrough, saveWalkthrough, setDecision, verifyWalkthrough, walkthroughQuestionPrompt, type Decision, type WalkChatMessage, type Walkthrough } from "./walkthrough.js";
 import { logWarn } from "./log.js";
@@ -46,10 +46,7 @@ export function startReview(pr: PrRef, onProgress?: Progress, relatedPrs: PrRef[
           t.comments.map((c) => `    ${c.author}: ${c.body}`).join("\n"),
       ),
     ].join("\n");
-    const mine = threads.filter((t) => t.comments[0]?.author === me && !t.isResolved);
-    const reReview = mine.length
-      ? `The user left ${mine.length} unresolved thread(s) earlier. Check in the diff whether each was addressed and mention it in the summary.`
-      : undefined;
+    const reReview = buildReReviewContext(threads, me);
     const prompt = buildReviewPrompt({
       title: info.title, body: info.body, author: info.author.login, headSha: info.headRefOid,
       ci: ciSummary(checks), discussion, diff, relatedPullRequests, reReview,
@@ -59,6 +56,7 @@ export function startReview(pr: PrRef, onProgress?: Progress, relatedPrs: PrRef[
     const draft = toDraft(prKey(pr), info.headRefOid, sessionId, output, diff);
     return withDraftLock(prKey(pr), async () => {
       const previous = await loadDraft(prKey(pr));
+      suppressDroppedComments(draft, previous);
       const index = indexDiff(diff);
       for (const c of previous?.comments.filter((x) => x.manual) ?? []) {
         c.headSha ??= previous?.headSha;

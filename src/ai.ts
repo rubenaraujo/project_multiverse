@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { config } from "./config.js";
 import { getFile, prKey, slug, type PrRef } from "./prs.js";
 import { effectiveSettings, loadSettings } from "./settings.js";
-import { DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildValidateSystemPrompt, buildWalkChatSystemPrompt, ValidateSchema, type ValidateOutput, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
+import { assertReviewMessage, DraftSchema, PolishSchema, ReplySchema, buildPolishSystemPrompt, buildValidateSystemPrompt, buildWalkChatSystemPrompt, ValidateSchema, type ValidateOutput, buildReplySystemPrompt, buildSystemPrompt, buildWalkthroughSystemPrompt, type DraftOutput, type PolishOutput, type ReplyOutput } from "./prompt.js";
 import { logWarn } from "./log.js";
 
 // An old CLI path inherited from the environment breaks the SDK protocol handshake; use the SDK's own runtime.
@@ -125,7 +125,7 @@ export async function generateDraft(
   const off = attachProgress(session, onProgress);
   try {
     const output = await session.sendAndWait({ prompt }, DraftSchema, REVIEW_TIMEOUT);
-    const parsed = DraftSchema.parse(output);
+    const parsed = assertReviewMessage(DraftSchema.parse(output));
     // The schema cannot constrain integers (the API rejects min/max), so normalise here.
     for (const c of parsed.comments) { c.line = Math.round(c.line); if (c.startLine != null) c.startLine = Math.round(c.startLine); }
     parsed.considered = Math.round(parsed.considered);

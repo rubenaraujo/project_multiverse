@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.28.0]
+
+- Review: keep dropped AI findings suppressed across reruns and verify previously resolved threads against the current code.
+- Review: distinguish code findings from failed checks and external blockers; generate an actionable, editable review message for Comment recommendations.
+- Submit review: preview the suggested message, prefill it with the recommended verdict, and clear it after a successful submission.
+
 ## [1.27.1]
 
 - Diff: remove the blue hunk header after expanding its hidden context, while keeping other gaps independently expandable.

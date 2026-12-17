@@ -4,6 +4,7 @@ struct SubmitView: View {
     @Environment(Store.self) private var store
     @State private var event = "COMMENT"
     @State private var message = ""
+    @State private var suggestionInitialized = false
     @State private var resolve: Set<String> = []
     @State private var collapsedThreads: Set<String> = []
     @State private var result: SubmitResult?
@@ -12,10 +13,11 @@ struct SubmitView: View {
 
     var body: some View {
         if let detail = store.detail {
-            let d = store.draft ?? Draft(key: "", sessionId: "", headSha: "", summary: "", recommendation: "", considered: 0, dropped: 0, skimmed: [], comments: [], chat: [])
+            let d = store.draft ?? Draft(key: "", sessionId: "", headSha: "", summary: "", recommendation: "", reviewMessage: nil, considered: 0, dropped: 0, skimmed: [], comments: [], chat: [])
             let accepted = d.comments.filter { $0.status == "accepted" }
             // New commits only matter when accepted comments would be placed on lines that may have moved.
             let stale = d.hasStaleAcceptedInline(head: detail.info.headRefOid)
+            let isSuggestedMessage = d.reviewMessage.map { message == $0 } ?? false
             let mine = detail.threads.filter { !$0.isResolved && $0.comments.first?.author == detail.me }
             let live = store.config?.allowPosting == true
             ScrollView {
@@ -51,12 +53,17 @@ struct SubmitView: View {
                     Picker("Verdict", selection: $event) {
                         Text("Comment").tag("COMMENT"); Text("Approve").tag("APPROVE"); Text("Request changes").tag("REQUEST_CHANGES")
                     }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(sending)
-                    Text("Review message (optional)").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(isSuggestedMessage ? "Suggested review message" : "Review message (optional)")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                     TextEditor(text: $message).editorField().frame(minHeight: 90).disabled(sending).allowsHitTesting(!sending)
                         .overlay(alignment: .topLeading) {
                             if message.isEmpty { Text(event == "REQUEST_CHANGES" ? "Say what needs to change before this can merge…" : "Add a note for the author…").foregroundStyle(Theme.muted).padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false) }
                         }
                     .opacity(sending ? 0.5 : 1)
+                    if isSuggestedMessage {
+                        Text("Review and edit this message before submitting; only the review you submit is posted.")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                    }
                     if !mine.isEmpty {
                         Text("Resolve your earlier threads that were addressed").font(.subheadline).foregroundStyle(Theme.muted)
                         ForEach(mine) { t in
@@ -104,14 +111,22 @@ struct SubmitView: View {
                             else { Label(live ? "Submit review" : "Submit (dry run)", systemImage: "paperplane.fill") }
                         }
                         .buttonStyle(.borderedProminent).tint(live && event == "REQUEST_CHANGES" ? Theme.danger : nil).disabled(sending || stale && live || nothingToPost(accepted.count))
-                        .help(stale && live ? "Drop outdated inline comments before submitting" : nothingToPost(accepted.count) ? "Add a message or accept a comment first, or choose Approve or Request changes" : "")
+                        .help(stale && live ? "Drop outdated inline comments before submitting" : nothingToPost(accepted.count) ? "Add a review message or accepted comment before submitting" : "")
                     }
                     if sending { SendingStrip(text: "Sending review") }
                     if let r = result { ResultCard(result: r) }
                 }
                 .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
             }
-            .onAppear { if accepted.contains(where: { $0.severity == "blocker" }) { event = "REQUEST_CHANGES" } }
+            .onAppear {
+                guard !suggestionInitialized else { return }
+                suggestionInitialized = true
+                event = d.suggestedReviewEvent
+                if let suggested = d.reviewMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !suggested.isEmpty {
+                    message = suggested
+                }
+                if accepted.contains(where: { $0.severity == "blocker" }) { event = "REQUEST_CHANGES" }
+            }
             .confirmationDialog(live ? "Post this review to GitHub?" : "Run a dry run?", isPresented: $confirm) {
                 Button(live ? "Post review" : "Dry run") { Task { await send(dry: !live) } }
                     .tint(Theme.accent)
@@ -124,7 +139,9 @@ struct SubmitView: View {
     }
 
     private func nothingToPost(_ accepted: Int) -> Bool {
-        event == "COMMENT" && accepted == 0 && resolve.isEmpty && message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let emptyMessage = message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if event == "REQUEST_CHANGES" { return accepted == 0 && emptyMessage }
+        return event == "COMMENT" && accepted == 0 && resolve.isEmpty && emptyMessage
     }
 
     private func warnings(_ d: Draft, _ stale: Bool, _ staleInline: Bool) -> [String] {
@@ -135,6 +152,7 @@ struct SubmitView: View {
         if event == "APPROVE" && blockers > 0 { w.append("You are approving with \(blockers) accepted blocker\(blockers == 1 ? "" : "s").") }
         if event == "REQUEST_CHANGES" && blockers == 0 { w.append("Requesting changes without any accepted blocker.") }
         if event == "COMMENT" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Nothing to post: no accepted comments and no message.") }
+        if event == "REQUEST_CHANGES" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Request changes needs a review message or an accepted inline comment.") }
         if undecided > 0 { w.append("\(undecided) comment\(undecided == 1 ? " is" : "s are") still undecided and won't be sent.") }
         if staleInline { w.append("Some accepted inline comments are from an older commit. Drop them before posting.") }
         else if stale { w.append("The PR has new commits since this review. Your submission will apply to the latest commit.") }

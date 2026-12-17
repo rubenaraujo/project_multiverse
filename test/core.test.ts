@@ -51,6 +51,7 @@ const out = DraftSchema.parse({
     { title: "range", path: "src/a.py", startLine: 11, line: 12, side: "RIGHT", suggestion: null, severity: "optional", body: "Range" },
   ],
   considered: 5, dropped: 2, skimmed: [], summary: "s", recommendation: "comment",
+  reviewMessage: "Please resolve the outstanding review blockers.",
 });
 
 test("toDraft flags comments whose line is not in the diff", () => {
