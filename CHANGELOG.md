@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.30.1]
+
+- Motion & Polish: add rolling numeric transitions for counters and timers, smooth opacity transitions between detail tabs and settings panes, animated Quick Open selection, sliding sidebar queue banner, and checkmark bounce feedback on comment accept (all respecting Reduce Motion).
+
 ## [1.30.0]
 
 - UI/UX: reduce badge noise in the sidebar and PR header, move the dry-run indicator to the submit bar, and add crisp card borders and consistent corner radii.

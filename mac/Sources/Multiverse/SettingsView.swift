@@ -121,21 +121,26 @@ struct SettingsView: View {
                         } }
                     else { VStack(spacing: 10) { ProgressView(); Text("Loading settings…").foregroundStyle(Theme.muted) } }
                 } else {
-                    switch pane {
-                    case .pullRequests: PullRequestsPane()
-                    case .sources: SourcesPane()
-                    case .profiles: ProfilesPane()
-                    case .rules: RulesPane()
-                    case .style: StylePane()
-                    case .account: AccountPane()
-                    case .transfer: TransferPane()
-                    case .model: ModelPane()
-                    case .posting: PostingPane()
-                    case .about: AboutPane()
+                    Group {
+                        switch pane {
+                        case .pullRequests: PullRequestsPane()
+                        case .sources: SourcesPane()
+                        case .profiles: ProfilesPane()
+                        case .rules: RulesPane()
+                        case .style: StylePane()
+                        case .account: AccountPane()
+                        case .transfer: TransferPane()
+                        case .model: ModelPane()
+                        case .posting: PostingPane()
+                        case .about: AboutPane()
+                        }
                     }
+                    .id(pane)
+                    .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .motion(Motion.quick, value: pane)
         }
         .navigationTitle("Settings")
         .background(TitlebarConfig(collapsed: collapsed) { withAnimation(.snappy(duration: 0.2)) { collapsed.toggle() } })

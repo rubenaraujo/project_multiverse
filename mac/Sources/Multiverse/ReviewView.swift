@@ -176,10 +176,17 @@ struct SubmitBar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Choose the comments to post").font(.caption).foregroundStyle(Theme.muted)
                     HStack(spacing: 8) {
-                        Label("\(accepted) accepted", systemImage: "checkmark.circle.fill").foregroundStyle(accepted > 0 ? Theme.accent : Theme.muted)
-                        if pending > 0 { Text("\(pending) still pending (not sent)").foregroundStyle(Theme.warning) }
+                        Label("\(accepted) accepted", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(accepted > 0 ? Theme.accent : Theme.muted)
+                            .contentTransition(.numericText())
+                        if pending > 0 {
+                            Text("\(pending) still pending (not sent)")
+                                .foregroundStyle(Theme.warning)
+                                .contentTransition(.numericText())
+                        }
                     }
                     .font(.callout.weight(.medium))
+                    .motion(Motion.quick, value: accepted)
                 }
                 Spacer()
                 if store.config?.allowPosting == false {
@@ -276,7 +283,12 @@ struct CommentCard: View {
                 }
                 if !posted { HStack(spacing: Space.m) {
                     Button { Task { await store.setStatus(comment, "accepted") } } label: {
-                        Label(accepted ? "Accepted" : "Accept", systemImage: accepted ? "checkmark.circle.fill" : "checkmark.circle")
+                        Label {
+                            Text(accepted ? "Accepted" : "Accept")
+                        } icon: {
+                            Image(systemName: accepted ? "checkmark.circle.fill" : "checkmark.circle")
+                                .symbolEffect(.bounce, value: accepted)
+                        }
                     }.prominent(accepted)
                     Button { Task { await store.setStatus(comment, "dropped") } } label: {
                         Label(dropped ? "Dropped" : "Drop", systemImage: "xmark.circle")

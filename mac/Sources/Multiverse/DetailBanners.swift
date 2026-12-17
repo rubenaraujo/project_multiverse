@@ -9,7 +9,10 @@ struct SendingStrip: View {
             ProgressView().controlSize(.regular)
             if let p = store.pendingSend {
                 TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                    Text("\(text) in \(max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0))s…").font(.callout.weight(.semibold))
+                    Text("\(text) in \(max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0))s…")
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
                 Spacer()
                 Button("Undo") { store.undoSend() }.buttonStyle(.bordered)
@@ -38,11 +41,17 @@ struct ReviewProgress: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(st.step).font(.callout.weight(.semibold))
-                            if st.filesRead > 0 { Text("· \(st.filesRead) file\(st.filesRead == 1 ? "" : "s") read").font(.callout).foregroundStyle(Theme.muted) }
+                            if st.filesRead > 0 {
+                                Text("· \(st.filesRead) file\(st.filesRead == 1 ? "" : "s") read")
+                                    .font(.callout).foregroundStyle(Theme.muted)
+                                    .monospacedDigit().contentTransition(.numericText())
+                            }
                             if let t = st.startedAt {
                                 TimelineView(.periodic(from: t, by: 1)) { ctx in
                                     let s = Int(ctx.date.timeIntervalSince(t))
-                                    Text("· \(s / 60):" + String(format: "%02d", s % 60)).font(.callout.monospacedDigit()).foregroundStyle(Theme.muted)
+                                    Text("· \(s / 60):" + String(format: "%02d", s % 60))
+                                        .font(.callout.monospacedDigit()).foregroundStyle(Theme.muted)
+                                        .contentTransition(.numericText())
                                 }
                             }
                         }

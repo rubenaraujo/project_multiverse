@@ -42,6 +42,7 @@ struct SidebarView: View {
                 }
                 .padding(.horizontal, 14).padding(.bottom, 8).foregroundStyle(Theme.muted)
                 .accessibilityElement(children: .combine)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             if let e = store.prsError {
@@ -139,6 +140,7 @@ struct SidebarView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .motion(Motion.quick, value: store.runningCount + store.queue.count)
         .searchable(text: $store.filterText, placement: .sidebar, prompt: "Filter pull requests")
         .toolbar {
             if #available(macOS 26, *) { ToolbarSpacer(.flexible) }

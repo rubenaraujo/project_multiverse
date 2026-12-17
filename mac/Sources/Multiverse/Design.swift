@@ -189,8 +189,10 @@ struct DetailTabPicker: View {
                         Text(t.rawValue).fontWeight(active ? .semibold : .regular)
                         if count(t) > 0 {
                             Text("\(count(t))").font(.caption2.monospacedDigit().weight(.semibold))
+                                .contentTransition(.numericText())
                                 .padding(.horizontal, 6).padding(.vertical, 1)
                                 .background(.quaternary, in: Capsule())
+                                .motion(Motion.quick, value: count(t))
                         }
                     }
                     .foregroundStyle(active ? Color.primary : Color.secondary)

@@ -291,7 +291,10 @@ struct RootView: View {
                     let left = max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0)
                     HStack(spacing: 12) {
                         ProgressView().controlSize(.small)
-                        Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…").font(.callout.weight(.medium))
+                        Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…")
+                            .font(.callout.weight(.medium))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
                         Button("Undo") { store.undoSend() }.buttonStyle(.borderedProminent).keyboardShortcut("z", modifiers: .command)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -488,6 +491,7 @@ struct QuickOpen: View {
                                 .onHover { inside in if inside { highlighted = i } }
                             }
                         }
+                        .motion(Motion.quick, value: highlighted)
                     }
                     .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
                 }

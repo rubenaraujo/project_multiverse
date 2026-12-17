@@ -16,15 +16,20 @@ struct PRDetailView: View {
                               action: ("Try again", { Task { await store.loadSelected() } }))
                         .frame(maxHeight: .infinity)
                 } else if store.detail != nil {
-                    switch store.tab {
-                    case .review: ReviewView()
-                    case .diff: DiffView()
-                    case .chat: ChatView()
-                    case .timeline: PrTimelineView()
-                    case .walkthrough: PrWalkthroughView()
+                    Group {
+                        switch store.tab {
+                        case .review: ReviewView()
+                        case .diff: DiffView()
+                        case .chat: ChatView()
+                        case .timeline: PrTimelineView()
+                        case .walkthrough: PrWalkthroughView()
+                        }
                     }
+                    .id(store.tab)
+                    .transition(.opacity)
                 }
             }
+            .motion(Motion.quick, value: store.tab)
             if store.detail != nil && !store.detailIsStale { SubmitBar() }
         }
         .background(Theme.background)
