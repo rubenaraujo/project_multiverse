@@ -257,6 +257,22 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(!s.detailIsStale)
     }
 
+    @Test func switchingToACachedPrWhileAnotherIsLoadingDoesNotLeaveDetailStale() async {
+        let s = await cached()
+        await open(s, "a/a#1")
+        // Simulate starting a network load for PR #2, then immediately switching back to cached PR #1 before #2 completes.
+        s.selection = ["a/b#2"]
+        let slowLoad = Task { await s.loadSelected() }
+        await Task.yield()
+        s.selection = ["a/a#1"]
+        await s.loadSelected()
+        #expect(!s.loadingDetail)
+        #expect(!s.detailIsStale)
+        _ = await slowLoad.value
+        #expect(!s.loadingDetail)
+        #expect(!s.detailIsStale)
+    }
+
     @Test func aFailedRefetchKeepsTheCachedDetailWithoutAnError() async {
         Store.freshSeconds = 0
         defer { Store.freshSeconds = 10 }

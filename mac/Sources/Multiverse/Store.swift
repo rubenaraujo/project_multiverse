@@ -460,6 +460,7 @@ final class Store {
     private var detailId: String?
     private var detailFetchedAt: [String: Date] = [:]
     private var inflight: Set<String> = []
+    private var loadSeq = 0
     private static let cacheLimit = 12
     /// A refetch this recent is skipped, for example when switching back and forth.
     static var freshSeconds: TimeInterval = 10
@@ -474,23 +475,25 @@ final class Store {
     var detailIsStale: Bool { loadingDetail && detail != nil }
 
     func loadSelected() async {
+        loadSeq &+= 1
+        let seq = loadSeq
         // Keep what the user just saw (including local edits) for the PR being left.
         if let d = detail, let id = detailId { remember(id, d) }
-        detail = nil; detailError = nil; diffFile = nil; detailId = nil
+        detail = nil; detailError = nil; diffFile = nil; detailId = nil; loadingDetail = false
         guard let pr = selected else { return }
         if let cached = detailCache[pr.id] {
             detail = cached; detailId = pr.id
             if !stale(pr.id) { prefetchTimeline(pr); return }
         }
         loadingDetail = true
-        defer { if selectedId == pr.id { loadingDetail = false } }
+        defer { if seq == loadSeq && selectedId == pr.id { loadingDetail = false } }
         do {
             let d = try await api.detail(pr)
-            if selectedId == pr.id { detail = d; detailId = pr.id; remember(pr.id, d); detailFetchedAt[pr.id] = Date() }
+            if seq == loadSeq && selectedId == pr.id { detail = d; detailId = pr.id; remember(pr.id, d); detailFetchedAt[pr.id] = Date() }
         } catch {
-            if selectedId == pr.id && detail == nil { detailError = error.localizedDescription }
+            if seq == loadSeq && selectedId == pr.id && detail == nil { detailError = error.localizedDescription }
         }
-        if selectedId == pr.id { prefetchTimeline(pr) }
+        if seq == loadSeq && selectedId == pr.id { prefetchTimeline(pr) }
     }
 
     func reload(_ pr: PendingPr) async {

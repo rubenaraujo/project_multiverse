@@ -2,6 +2,10 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.30.3]
+
+- Fix: reset `loadingDetail` on PR switches and guard `loadSelected()` with a sequence token so switching quickly to a cached PR never leaves `Approve`, `Re-run review`, or `Submit` stuck disabled.
+
 ## [1.30.2]
 
 - UI/UX & Light Mode: fix CommentAssist proposal box contrast in Light Mode, add crisp hairline borders to HomeView stat tiles and Walkthrough uncovered files, and frame the Walkthrough empty state icon.
