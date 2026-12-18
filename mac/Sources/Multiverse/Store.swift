@@ -66,6 +66,8 @@ final class Store {
     var prs: [PendingPr] = []
     /// Open PRs I am involved in that are not waiting on me.
     var others: [PendingPr] = []
+    var reviewStats: ReviewStats?
+    var statsLoading = false
     var auth: AuthInfo?
     var authLoading = false
     var avatar: NSImage?
@@ -239,6 +241,7 @@ final class Store {
         if let r = try? await api.prs(), r.loaded ?? true { setPrs(r.prs, others: r.others); prsError = r.error; loadedPrs = true }
         Task { await listenForever() }
         Task { await loadAuth() }
+        Task { await loadStats() }
         requestNotificationPermission()
     }
 
@@ -286,6 +289,16 @@ final class Store {
         if let s = try? await api.settings() { parallel = s.parallelReviews }
         do { let r = try await api.prs(); if r.loaded ?? true { setPrs(r.prs, others: r.others); loadedPrs = true } }
         catch { show("Could not load pull requests: \(error.localizedDescription)") }
+        Task { await loadStats(force: true) }
+    }
+
+    func loadStats(force: Bool = false) async {
+        guard !statsLoading else { return }
+        statsLoading = true
+        defer { statsLoading = false }
+        if let s = try? await api.stats(refresh: force) {
+            reviewStats = s
+        }
     }
 
     func refreshDrafts() async {
@@ -449,6 +462,7 @@ final class Store {
         defer { refreshing = false }
         do { let r = try await api.refresh(); setPrs(r.prs, others: r.others); prsError = r.error; loadedPrs = true }
         catch { prsError = error.localizedDescription }
+        Task { await loadStats(force: true) }
     }
 
     // MARK: Selected PR

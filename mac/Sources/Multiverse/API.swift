@@ -72,6 +72,9 @@ final class API: Sendable {
         (try? await request("GET", "api/config", timeout: 2) as AppConfig) != nil
     }
     func config() async throws -> AppConfig { try await request("GET", "api/config") }
+    func stats(refresh: Bool = false) async throws -> ReviewStats {
+        try await request("GET", refresh ? "api/stats?refresh=1" : "api/stats", timeout: 30)
+    }
     func prs() async throws -> PrsResponse { try await request("GET", "api/prs") }
     func refresh() async throws -> PrsResponse { try await request("POST", "api/prs/refresh") }
     func detail(_ p: PendingPr) async throws -> PrDetail { try await request("GET", prPath(p)) }

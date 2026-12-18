@@ -308,6 +308,54 @@ struct DraftInfo: Codable, Hashable {
 }
 
 struct PolishResult: Codable { let body: String; let suggestion: String?; let note: String? }
+
+struct ReviewedPrSummary: Codable, Equatable, Identifiable {
+    let repo: String
+    let number: Int
+    let title: String
+    let url: String
+    let author: String
+    let reviewedAt: String
+    var host: String? = nil
+    var id: String { "\(host ?? "")/\(repo)#\(number)" }
+}
+
+struct ReviewStatsMonth: Codable, Equatable, Identifiable {
+    let month: String
+    let label: String
+    let count: Int
+    var current: Bool? = nil
+    var prs: [ReviewedPrSummary] = []
+    var id: String { month }
+}
+
+struct ReviewStats: Codable, Equatable {
+    let thisMonth: Int
+    let lastMonth: Int
+    let thisWeek: Int
+    let monthlyAverage: Double
+    let threeMonthTotal: Int
+    let completedRangeLabel: String
+    let months: [ReviewStatsMonth]
+    let fetchedAt: String
+
+    var monthDelta: Int { thisMonth - lastMonth }
+    var formattedAverage: String {
+        monthlyAverage.rounded() == monthlyAverage
+            ? String(Int(monthlyAverage))
+            : String(format: "%.1f", monthlyAverage)
+    }
+
+    /// Projected end-of-month count based on the current day of the month; nil on the last day or when 0.
+    var projectedThisMonth: Int? {
+        guard thisMonth > 0 else { return nil }
+        let cal = Calendar(identifier: .gregorian)
+        let now = Date()
+        let day = cal.component(.day, from: now)
+        guard let range = cal.range(of: .day, in: .month, for: now), day < range.count else { return nil }
+        return Int((Double(thisMonth) / Double(day) * Double(range.count)).rounded())
+    }
+}
 struct ValidateResult: Codable { let verdict: String; let explanation: String }
 
 struct CopilotAuth: Decodable, Equatable {

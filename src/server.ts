@@ -14,6 +14,7 @@ import { cancelReview, copilotAuth, copilotLogout, listModels, stopAi } from "./
 import { exportXml, importXml } from "./transfer.js";
 import { filterIgnored, loadSettings, sanitizeSources, saveSettings, ticketKeyFor } from "./settings.js";
 import { loadTimeline } from "./timeline.js";
+import { clearStatsCache, getReviewStats } from "./stats.js";
 
 const clients = new Set<ServerResponse>();
 let allPending: PendingPr[] = [];
@@ -173,6 +174,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return void res.end(img.data);
   }
   if (path === "/api/prs") return json(res, 200, { prs: pending, others, error: pendingError, loaded: polled });
+  if (path === "/api/stats") {
+    const force = url.searchParams.get("refresh") === "1";
+    return json(res, 200, await getReviewStats(await searchHosts(), force));
+  }
   if (path === "/api/prs/refresh" && method === "POST") {
     await poll();
     return json(res, 200, { prs: pending, others, error: pendingError, loaded: polled });
@@ -183,6 +188,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const saved = await saveSettings(await readBody(req));
       for (const p of before.profiles) if (!saved.profiles.some((x) => x.id === p.id)) await deleteProfileRules(p.id);
       const hostChanged = await applyHost(saved);
+      if (hostChanged || before.extraHosts.join() !== saved.extraHosts.join()) clearStatsCache();
       if (hostChanged) {
         allPending = []; allOthers = []; pending = []; others = []; polled = !saved.autoRefresh;
         await stopAi();
