@@ -68,6 +68,7 @@ final class Store {
     var others: [PendingPr] = []
     var reviewStats: ReviewStats?
     var statsLoading = false
+    var statsError: String?
     var auth: AuthInfo?
     var authLoading = false
     var avatar: NSImage?
@@ -295,9 +296,12 @@ final class Store {
     func loadStats(force: Bool = false) async {
         guard !statsLoading else { return }
         statsLoading = true
+        statsError = nil
         defer { statsLoading = false }
-        if let s = try? await api.stats(refresh: force) {
-            reviewStats = s
+        do {
+            reviewStats = try await api.stats(refresh: force)
+        } catch {
+            statsError = error.localizedDescription
         }
     }
 

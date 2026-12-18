@@ -10,8 +10,13 @@ struct HomeView: View {
     private var approved: Int { waiting.filter { $0.myReview?.uppercased() == "APPROVED" }.count }
 
     var body: some View {
-        if store.loadedPrs { content } else {
-            VStack(spacing: 10) { ProgressView(); Text("Loading pull requests…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if store.loadedPrs { content } else {
+                VStack(spacing: 10) { ProgressView(); Text("Loading pull requests…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            if store.reviewStats == nil { await store.loadStats() }
         }
     }
 
@@ -26,7 +31,11 @@ struct HomeView: View {
                          : "These PRs are waiting on someone else. The list refreshes automatically.")
                         .foregroundStyle(Theme.muted)
                 }
-                if store.reviewStats != nil || store.statsLoading {
+                if let error = store.statsError, store.reviewStats == nil, !store.statsLoading {
+                    ReviewActivityErrorCard(error: error) {
+                        Task { await store.loadStats(force: true) }
+                    }
+                } else {
                     ReviewActivityCard(stats: store.reviewStats)
                 }
                 if !waiting.isEmpty {
@@ -82,6 +91,34 @@ struct HomeView: View {
 
     private func row(_ pr: PendingPr) -> some View {
         HomeRow(pr: pr) { store.selection = [pr.id] }
+    }
+}
+
+private struct ReviewActivityErrorCard: View {
+    let error: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("REVIEW ACTIVITY")
+                    .font(.caption.weight(.semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.muted)
+                Text("Couldn't load review stats (\(error))")
+                    .font(.callout)
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button("Retry", action: retry)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Color.primary.opacity(0.08), lineWidth: 0.75))
     }
 }
 
