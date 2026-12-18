@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.30.4]
+
+- Light Mode: introduce a tailored high-contrast Light Mode palette (neutral `#F6F7F9` canvas, crisp `#FFFFFF` surfaces, deeper emerald/amber/crimson semantic tones) and soft tinted sidebar selection.
+- Fix: fix Light Mode hover/summary backgrounds in `HoverCopy` and `PrTimelineView`, use safe `.set()` cursor handling on the `DiffView` divider, and ensure `loadingDetail` resets cleanly when switching PRs.
+
 ## [1.30.3]
 
 - Fix: reset `loadingDetail` on PR switches and guard `loadSelected()` with a sequence token so switching quickly to a cached PR never leaves `Approve`, `Re-run review`, or `Submit` stuck disabled.

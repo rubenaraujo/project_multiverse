@@ -138,7 +138,7 @@ struct PrTimelineView: View {
             }
         }
         .padding(.vertical, Space.m)
-        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.m))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
         .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.border))
         .accessibilityElement(children: .contain)
     }

@@ -15,23 +15,27 @@ enum Radius {
     static let s: CGFloat = 6, m: CGFloat = 10, l: CGFloat = 14
 }
 
-/// System semantic colours. The app is dark, but every colour follows the system palette, contrast settings included.
+/// System semantic colours. Dark Mode follows the system palette; Light Mode uses tuned high-contrast studio tones.
 enum Theme {
-    static let background = Color(nsColor: .windowBackgroundColor)
-    static let surface = Color(nsColor: .controlBackgroundColor)
-    static let raised = Color(nsColor: .quaternarySystemFill)
+    private static func dynamic(dark: NSColor, light: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light })
+    }
+
+    static let background = dynamic(dark: .windowBackgroundColor, light: NSColor(srgbRed: 0.965, green: 0.969, blue: 0.976, alpha: 1))
+    static let surface = dynamic(dark: .controlBackgroundColor, light: .white)
+    static let raised = dynamic(dark: .quaternarySystemFill, light: NSColor(srgbRed: 0.925, green: 0.933, blue: 0.949, alpha: 1))
     static let selection = Color.accentColor
-    static let border = Color(nsColor: .separatorColor)
+    static let border = dynamic(dark: .separatorColor, light: NSColor(srgbRed: 0.847, green: 0.863, blue: 0.890, alpha: 1))
     static let text = Color.primary
     static let muted = Color.secondary
-    static let accent = Color(nsColor: .systemGreen)
-    static let danger = Color(nsColor: .systemRed)
-    static let warning = Color(nsColor: .systemOrange)
+    static let accent = dynamic(dark: .systemGreen, light: NSColor(srgbRed: 0.102, green: 0.498, blue: 0.216, alpha: 1))
+    static let danger = dynamic(dark: .systemRed, light: NSColor(srgbRed: 0.812, green: 0.133, blue: 0.180, alpha: 1))
+    static let warning = dynamic(dark: .systemOrange, light: NSColor(srgbRed: 0.659, green: 0.341, blue: 0.000, alpha: 1))
     static let info = Color.accentColor
-    static let addBg = Color(nsColor: .systemGreen).opacity(0.15)
-    static let addGutter = Color(nsColor: .systemGreen).opacity(0.30)
-    static let delBg = Color(nsColor: .systemRed).opacity(0.15)
-    static let delGutter = Color(nsColor: .systemRed).opacity(0.30)
+    static let addBg = accent.opacity(0.14)
+    static let addGutter = accent.opacity(0.28)
+    static let delBg = danger.opacity(0.14)
+    static let delGutter = danger.opacity(0.28)
     static let hunkBg = Color.accentColor.opacity(0.12)
     static let selectedBg = Color(nsColor: .systemYellow).opacity(0.28)
     static let mono = Font.system(.callout, design: .monospaced)
@@ -104,7 +108,8 @@ struct BrandImage: View {
 
 struct Badge: View {
     @Environment(\.backgroundProminence) private var prominence
-    private var selected: Bool { prominence == .increased }
+    @Environment(\.colorScheme) private var colorScheme
+    private var selected: Bool { prominence == .increased && colorScheme == .dark }
     let text: String
     let color: Color
     var icon: String? = nil
@@ -263,7 +268,7 @@ struct HoverCopy: ViewModifier {
         content
             .padding(.horizontal, 5).padding(.vertical, 2)
             .foregroundStyle(hovering ? Theme.text : Theme.muted)
-            .background(Color.white.opacity(hovering ? 0.09 : 0), in: RoundedRectangle(cornerRadius: Radius.s))
+            .background(Color.primary.opacity(hovering ? 0.07 : 0), in: RoundedRectangle(cornerRadius: Radius.s))
             .contentShape(Rectangle())
             .onHover { inside in
                 hovering = inside

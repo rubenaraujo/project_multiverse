@@ -125,7 +125,7 @@ struct DiffView: View {
                 .frame(width: 4)
                 .contentShape(Rectangle())
                 .onHover { inside in
-                    if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    if inside { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
                 }
                 .onDisappear { NSCursor.arrow.set() }
                 .gesture(

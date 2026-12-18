@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @State private var collapsed: Set<String> = []
     @State private var hoverTask: Task<Void, Never>?
     @State private var hoveredPr: String?
@@ -68,7 +69,9 @@ struct SidebarView: View {
                                     }
                                     .listRowBackground(
                                         store.selection.contains(pr.id)
-                                            ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.accentColor.opacity(0.22)).padding(.horizontal, 6)
+                                            ? RoundedRectangle(cornerRadius: Radius.m)
+                                                .fill(Color.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.14))
+                                                .padding(.horizontal, 6)
                                             : hoveredPr == pr.id
                                                 ? RoundedRectangle(cornerRadius: Radius.m).fill(Color.primary.opacity(0.05)).padding(.horizontal, 6)
                                                 : nil
@@ -274,7 +277,8 @@ private struct TicketHeader: View {
 struct PRRow: View {
     @Environment(Store.self) private var store
     @Environment(\.backgroundProminence) private var prominence
-    private var selected: Bool { prominence == .increased }
+    @Environment(\.colorScheme) private var colorScheme
+    private var selected: Bool { prominence == .increased && colorScheme == .dark }
     let pr: PendingPr
     var compact = false
 
@@ -385,7 +389,8 @@ struct Avatar: View {
 /// Size, CI and approvals at a glance, so PRs can be told apart without opening them.
 private struct PRMeta: View {
     @Environment(\.backgroundProminence) private var prominence
-    private var selected: Bool { prominence == .increased }
+    @Environment(\.colorScheme) private var colorScheme
+    private var selected: Bool { prominence == .increased && colorScheme == .dark }
     let pr: PendingPr
     private func tint(_ c: Color) -> Color { selected ? .white.opacity(0.9) : c }
     /// With a status label the line is full, so the file count is dropped instead of truncating everything.
@@ -426,7 +431,8 @@ private struct PRMeta: View {
 struct ReviewBadge: View {
     @Environment(Store.self) private var store
     @Environment(\.backgroundProminence) private var prominence
-    private var selected: Bool { prominence == .increased }
+    @Environment(\.colorScheme) private var colorScheme
+    private var selected: Bool { prominence == .increased && colorScheme == .dark }
     let pr: PendingPr
 
     var body: some View {
