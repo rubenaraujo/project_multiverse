@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.30.2]
+
+- UI/UX & Light Mode: fix CommentAssist proposal box contrast in Light Mode, add crisp hairline borders to HomeView stat tiles and Walkthrough uncovered files, and frame the Walkthrough empty state icon.
+- Motion & Hover: add smooth step transitions and rail hover in Walkthrough, hover highlights on Diff comment index rows, animated CommentAssist feedback cards, numeric transitions on HomeView stats, and animated warning cards in Submit.
+
 ## [1.30.1]
 
 - Motion & Polish: add rolling numeric transitions for counters and timers, smooth opacity transitions between detail tabs and settings panes, animated Quick Open selection, sliding sidebar queue banner, and checkmark bounce feedback on comment accept (all respecting Reduce Motion).

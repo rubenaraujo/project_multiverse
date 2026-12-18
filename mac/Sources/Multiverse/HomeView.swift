@@ -64,11 +64,17 @@ struct HomeView: View {
 
     private func stat(_ n: Int, _ label: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(String(n)).font(.title.weight(.semibold)).foregroundStyle(color)
+            Text(String(n))
+                .font(.title.weight(.semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .foregroundStyle(color)
+                .motion(Motion.quick, value: n)
             Text(label).font(.caption).foregroundStyle(Theme.muted)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Color.primary.opacity(0.08), lineWidth: 0.75))
     }
 
     private func row(_ pr: PendingPr) -> some View {

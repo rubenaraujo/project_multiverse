@@ -49,6 +49,7 @@ struct SubmitView: View {
                                 ForEach(w, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning).font(.callout) }
                             }
                         }
+                        .transition(.opacity)
                     }
                     Picker("Verdict", selection: $event) {
                         Text("Comment").tag("COMMENT"); Text("Approve").tag("APPROVE"); Text("Request changes").tag("REQUEST_CHANGES")
@@ -117,6 +118,7 @@ struct SubmitView: View {
                     if let r = result { ResultCard(result: r) }
                 }
                 .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
+                .motion(Motion.quick, value: event)
             }
             .onAppear {
                 guard !suggestionInitialized else { return }

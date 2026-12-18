@@ -44,10 +44,18 @@ struct CommentAssist: View {
                 .buttonStyle(.bordered).tint(Theme.accent).disabled(!ready)
                 .help("Proposes a rewrite following your review rules and style. Nothing changes until you accept it")
             }
-            if let v = verdict { verdictCard(v) }
-            if let p = proposal { proposalCard(p) }
+            if let v = verdict {
+                verdictCard(v)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if let p = proposal {
+                proposalCard(p)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.danger) }
         }
+        .motion(Motion.quick, value: verdict != nil)
+        .motion(Motion.quick, value: proposal != nil)
         .onChange(of: text) { _, _ in verdict = nil }
         .onChange(of: general) { _, _ in verdict = nil; proposal = nil; error = nil }
     }
@@ -71,11 +79,15 @@ struct CommentAssist: View {
         VStack(alignment: .leading, spacing: Space.s) {
             Label("Proposed rewrite", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             MarkdownContent(text: p.body).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Space.s).background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: Radius.s))
+                .padding(Space.s)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Radius.s))
+                .overlay(RoundedRectangle(cornerRadius: Radius.s).stroke(Theme.border, lineWidth: 0.75))
             if let s = p.suggestion, suggests, side != "LEFT", !s.isEmpty {
                 Text("Suggested code").font(.caption).foregroundStyle(Theme.muted)
                 Text(s).font(Theme.mono).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Space.s).background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: Radius.s))
+                    .padding(Space.s)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Radius.s))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.s).stroke(Theme.border, lineWidth: 0.75))
             }
             if let n = p.note { Text(n).font(.caption).foregroundStyle(Theme.info) }
             HStack {

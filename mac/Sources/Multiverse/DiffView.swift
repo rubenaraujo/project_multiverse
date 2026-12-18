@@ -191,6 +191,7 @@ struct DiffView: View {
 private struct ThreadIndexRow: View {
     let thread: ReviewThread
     let onOpen: () -> Void
+    @State private var hovered = false
     var body: some View {
         let first = thread.comments.first
         Button(action: onOpen) {
@@ -202,9 +203,12 @@ private struct ThreadIndexRow: View {
                 Spacer(minLength: 0)
             }
             .opacity(thread.isResolved ? 0.6 : 1)
-            .padding(.leading, 38).contentShape(Rectangle())
+            .padding(.leading, 38).padding(.vertical, 3).padding(.trailing, 4)
+            .background(hovered ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).listRowBackground(Color.clear)
+        .onHover { hovered = $0 }
         .help("Open the comment in the diff")
         .accessibilityLabel("\(thread.isResolved ? "Resolved" : "Open") comment by \(first?.author ?? ""), \((thread.line ?? thread.originalLine).map { "line \($0)" } ?? "on the file")")
     }
@@ -214,6 +218,7 @@ private struct ThreadIndexRow: View {
 private struct DraftIndexRow: View {
     let draft: DraftComment
     let onOpen: () -> Void
+    @State private var hovered = false
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 6) {
@@ -222,9 +227,12 @@ private struct DraftIndexRow: View {
                 Text(draft.title.isEmpty ? draft.body.replacingOccurrences(of: "\n", with: " ") : draft.title).font(.caption).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 38).contentShape(Rectangle())
+            .padding(.leading, 38).padding(.vertical, 3).padding(.trailing, 4)
+            .background(hovered ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).listRowBackground(Color.clear)
+        .onHover { hovered = $0 }
         .help("Open the proposed comment in the diff")
         .accessibilityLabel("Proposed comment, line \(draft.line)")
     }

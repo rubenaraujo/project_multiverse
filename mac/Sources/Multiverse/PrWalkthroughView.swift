@@ -243,6 +243,7 @@ private struct SelectableWalkthroughText: NSViewRepresentable {
 struct PrWalkthroughView: View {
     @Environment(Store.self) private var store
     @State private var index = 0
+    @State private var hoveredStep: Int?
     @State private var confirmClear = false
     @State private var confirmRegenerate = false
 
@@ -260,7 +261,12 @@ struct PrWalkthroughView: View {
                     StateView(icon: "exclamationmark.triangle", title: "Could not prepare the walkthrough", message: err, action: ("Try again", { store.generateWalkthrough(pr) }))
                 } else {
                     VStack(spacing: Space.m) {
-                        Image(systemName: "map.fill").font(.system(size: 40)).foregroundStyle(Theme.info)
+                        Image(systemName: "map.fill")
+                            .font(.system(size: 28))
+                            .foregroundStyle(Theme.info)
+                            .frame(width: 64, height: 64)
+                            .background(Theme.info.opacity(0.12), in: Circle())
+                            .accessibilityHidden(true)
                         Text("Review the feature, not only the diff").font(.title3.weight(.semibold))
                         Text("The AI walks you through the change in the order it works. Each statement points to code that Multiverse has checked.")
                             .foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 440)
@@ -283,8 +289,12 @@ struct PrWalkthroughView: View {
             rail(w, i)
             Divider()
             ScrollView {
-                step(pr, w, i).padding(Space.xl).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
+                step(pr, w, i)
+                    .id(i)
+                    .transition(.opacity)
+                    .padding(Space.xl).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
             }
+            .motion(Motion.quick, value: i)
         }
     }
 
@@ -296,8 +306,12 @@ struct PrWalkthroughView: View {
             VStack(alignment: .leading, spacing: Space.m) {
                 Text(w.overview).font(.callout).foregroundStyle(Theme.muted)
                 ProgressView(value: Double(done), total: Double(w.steps.count)).tint(Theme.accent)
+                    .motion(Motion.quick, value: done)
                 HStack {
-                    Text("\(done) of \(w.steps.count) steps decided").font(.caption).foregroundStyle(Theme.muted)
+                    Text("\(done) of \(w.steps.count) steps decided")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                        .monospacedDigit().contentTransition(.numericText())
+                        .motion(Motion.quick, value: done)
                     Spacer()
                     Menu {
                         Button("Clear decisions") { confirmClear = true }.disabled(done == 0)
@@ -316,9 +330,15 @@ struct PrWalkthroughView: View {
                                 decisionIcon(w.decisions[String(n)])
                             }
                             .padding(.vertical, 6).padding(.horizontal, Space.s)
-                            .background(n == current ? Theme.selection.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
+                            .background(
+                                n == current
+                                    ? Theme.selection.opacity(0.22)
+                                    : hoveredStep == n ? Color.primary.opacity(0.05) : .clear,
+                                in: RoundedRectangle(cornerRadius: Radius.s)
+                            )
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain)
+                        .onHover { inside in hoveredStep = inside ? n : (hoveredStep == n ? nil : hoveredStep) }
                     }
                 }
                 if !w.uncovered.isEmpty { uncovered(w) }
@@ -354,6 +374,7 @@ struct PrWalkthroughView: View {
         }
         .padding(Space.s).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.s))
+        .overlay(RoundedRectangle(cornerRadius: Radius.s).stroke(Color.primary.opacity(0.08), lineWidth: 0.75))
     }
 
     private func step(_ pr: PendingPr, _ w: Walkthrough, _ i: Int) -> some View {
