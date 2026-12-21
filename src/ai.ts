@@ -125,7 +125,14 @@ export async function generateDraft(
   const off = attachProgress(session, onProgress);
   try {
     const output = await session.sendAndWait({ prompt }, DraftSchema, REVIEW_TIMEOUT);
-    const parsed = assertReviewMessage(DraftSchema.parse(output));
+    const raw = DraftSchema.parse(output);
+    let parsed: DraftOutput;
+    try {
+      parsed = assertReviewMessage(raw);
+    } catch {
+      const fallback = raw.summary.trim();
+      parsed = assertReviewMessage(fallback ? { ...raw, reviewMessage: fallback } : raw);
+    }
     // The schema cannot constrain integers (the API rejects min/max), so normalise here.
     for (const c of parsed.comments) { c.line = Math.round(c.line); if (c.startLine != null) c.startLine = Math.round(c.startLine); }
     parsed.considered = Math.round(parsed.considered);
