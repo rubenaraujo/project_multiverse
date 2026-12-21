@@ -62,6 +62,9 @@ private struct SectionCard: View {
     let query: String
     let onDelete: () -> Void
     @State private var expanded = false
+    @State private var renaming = false
+    @State private var draftTitle = ""
+    @FocusState private var titleFocused: Bool
 
     private var open: Bool { expanded || !query.isEmpty }
     private var onCount: Int { section.items.filter(\.enabled).count }
@@ -69,21 +72,46 @@ private struct SectionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Button { animate { expanded.toggle() } } label: {
-                    HStack(spacing: 8) {
+                if renaming {
+                    Button { animate { expanded.toggle() } } label: {
                         Image(systemName: open ? "chevron.down" : "chevron.right").frame(width: 12).foregroundStyle(Theme.muted)
-                        Text(section.title).font(.headline)
-                        Text("\(onCount)/\(section.items.count)").font(.caption).foregroundStyle(Theme.muted)
-                        Spacer()
-                    }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(open ? "Collapse" : "Expand")
+                    TextField("Area name", text: $draftTitle)
+                        .fieldBox()
+                        .font(.headline)
+                        .focused($titleFocused)
+                        .onSubmit(commitRename)
+                        .onExitCommand(perform: cancelRename)
+                        .onChange(of: titleFocused) { _, focused in
+                            if !focused && renaming { commitRename() }
+                        }
+                        .accessibilityLabel("Area name")
+                    Button(action: commitRename) { Image(systemName: "checkmark") }
+                        .buttonStyle(.borderless).foregroundStyle(Theme.accent).help("Save area name").accessibilityLabel("Save area name")
+                    Button(action: cancelRename) { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).foregroundStyle(Theme.muted).help("Cancel rename").accessibilityLabel("Cancel rename")
+                } else {
+                    Button { animate { expanded.toggle() } } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: open ? "chevron.down" : "chevron.right").frame(width: 12).foregroundStyle(Theme.muted)
+                            Text(section.title).font(.headline)
+                            Text("\(onCount)/\(section.items.count)").font(.caption).foregroundStyle(Theme.muted)
+                            Spacer()
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("\(section.title), \(onCount) of \(section.items.count) rules on")
+                    .accessibilityHint(open ? "Collapse" : "Expand")
                 }
-                .buttonStyle(.plain).accessibilityLabel("\(section.title), \(onCount) of \(section.items.count) rules on")
-                .accessibilityHint(open ? "Collapse" : "Expand")
                 Toggle("All rules in \(section.title)", isOn: Binding(
                     get: { onCount > 0 },
                     set: { v in for i in section.items.indices { section.items[i].enabled = v } }
                 )).labelsHidden().toggleStyle(.switch).tint(Theme.accent).help("Switch the whole area on or off")
                 if section.kind == "focus" {
+                    if !renaming {
+                        Button(action: startRename) { Image(systemName: "pencil") }
+                            .buttonStyle(.borderless).foregroundStyle(Theme.muted).help("Rename area").accessibilityLabel("Rename \(section.title)")
+                    }
                     Button(action: onDelete) { Image(systemName: "trash") }
                         .buttonStyle(.borderless).foregroundStyle(Theme.muted).help("Delete area").accessibilityLabel("Delete \(section.title)")
                 }
@@ -110,5 +138,23 @@ private struct SectionCard: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
         .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border))
+    }
+
+    private func startRename() {
+        draftTitle = section.title
+        renaming = true
+        titleFocused = true
+    }
+
+    private func commitRename() {
+        let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { section.title = trimmed }
+        renaming = false
+        titleFocused = false
+    }
+
+    private func cancelRename() {
+        renaming = false
+        titleFocused = false
     }
 }
