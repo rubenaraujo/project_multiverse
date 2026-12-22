@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
+## [1.32.0]
+
+- Design System: add `Space.xxl`, `Layout` (`readingWidth`, `workbenchWidth`, `railCollapsed`, `railExpanded`), `Typography` scale, and separate `Theme.interactive` from `Theme.positive` in `Design.swift`, plus `⌘1..⌘5` tab tooltips.
+- UI/UX & Hierarchy: stack `toast` and `pendingSend` in `RootView` to prevent overlap, calm `HomeView` metric colors, compact `DiffView` file-list controls at narrow widths with safe `NSCursor.push()`/`pop()`, and unify `Add comment` + single primary CTA in `ReviewView`.
+- Review & Settings: collapse `dropped` comment cards to a single-line row with `Restore`, differentiate batch/chat icons from `sparkles`, refine `SettingsView` collapsed rail to `56pt`, and tuck `RulesPane` rename/delete actions into a section menu.
+
 ## [1.30.4]
 
 - Light Mode: introduce a tailored high-contrast Light Mode palette (neutral `#F6F7F9` canvas, crisp `#FFFFFF` surfaces, deeper emerald/amber/crimson semantic tones) and soft tinted sidebar selection.

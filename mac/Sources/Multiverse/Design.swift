@@ -6,13 +6,27 @@ extension Color {
     }
 }
 
-/// Spacing scale (4-pt grid) and corner radii shared by every view.
+/// Spacing scale (4-pt grid), layout widths, and corner radii shared by every view.
 enum Space {
-    static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24
+    static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32
 }
 
 enum Radius {
     static let s: CGFloat = 6, m: CGFloat = 10, l: CGFloat = 14
+}
+
+enum Layout {
+    static let readingWidth: CGFloat = 720
+    static let workbenchWidth: CGFloat = 840
+    static let railCollapsed: CGFloat = 56
+    static let railExpanded: CGFloat = 224
+}
+
+enum Typography {
+    static let displayMetric = Font.system(size: 26, weight: .semibold, design: .rounded)
+    static let pageTitle = Font.title2.weight(.semibold)
+    static let sectionTitle = Font.headline
+    static let microHeader = Font.caption.weight(.semibold)
 }
 
 /// System semantic colours. Dark Mode follows the system palette; Light Mode uses tuned high-contrast studio tones.
@@ -25,10 +39,12 @@ enum Theme {
     static let surface = dynamic(dark: .controlBackgroundColor, light: .white)
     static let raised = dynamic(dark: .quaternarySystemFill, light: NSColor(srgbRed: 0.925, green: 0.933, blue: 0.949, alpha: 1))
     static let selection = Color.accentColor
+    static let interactive = Color.accentColor
     static let border = dynamic(dark: .separatorColor, light: NSColor(srgbRed: 0.847, green: 0.863, blue: 0.890, alpha: 1))
     static let text = Color.primary
     static let muted = Color.secondary
     static let accent = dynamic(dark: .systemGreen, light: NSColor(srgbRed: 0.102, green: 0.498, blue: 0.216, alpha: 1))
+    static let positive = accent
     static let danger = dynamic(dark: .systemRed, light: NSColor(srgbRed: 0.812, green: 0.133, blue: 0.180, alpha: 1))
     static let warning = dynamic(dark: .systemOrange, light: NSColor(srgbRed: 0.659, green: 0.341, blue: 0.000, alpha: 1))
     static let info = Color.accentColor
@@ -187,7 +203,7 @@ struct DetailTabPicker: View {
     }
     var body: some View {
         HStack(spacing: Space.l) {
-            ForEach(DetailTab.allCases) { t in
+            ForEach(Array(DetailTab.allCases.enumerated()), id: \.element) { idx, t in
                 let active = store.tab == t
                 Button { withAnimation(Motion.quick) { store.tab = t } } label: {
                     HStack(spacing: 6) {
@@ -203,11 +219,12 @@ struct DetailTabPicker: View {
                     .foregroundStyle(active ? Color.primary : Color.secondary)
                     .padding(.vertical, Space.s)
                     .overlay(alignment: .bottom) {
-                        if active { Rectangle().fill(Color.accentColor).frame(height: 2).matchedGeometryEffect(id: "tab", in: underline) }
+                        if active { Rectangle().fill(Theme.interactive).frame(height: 2).matchedGeometryEffect(id: "tab", in: underline) }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("\(t.rawValue) (⌘\(idx + 1))")
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
             Spacer()

@@ -265,43 +265,44 @@ struct RootView: View {
                 return .handled
             }
             if inAppCodeLink {
-                store.show("This code link is not available in the current PR diff.")
+                store.show("File or line isn't in this PR's diff.")
                 return .handled
             }
             return .systemAction
         })
         .overlay(alignment: .bottom) {
-            if let t = store.toast {
-                HStack(spacing: 10) {
-                    Label(t, systemImage: store.toastIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").font(.callout)
-                    if store.toastSticky {
-                        Button { store.toast = nil } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
+            VStack(spacing: Space.s) {
+                if let t = store.toast {
+                    HStack(spacing: 10) {
+                        Label(t, systemImage: store.toastIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").font(.callout)
+                        if store.toastSticky {
+                            Button { store.toast = nil } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
+                        }
                     }
-                }
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .floatingPanel(tint: store.toastIsError ? Theme.danger : Theme.accent)
-                    .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
+                    .floatingPanel(tint: store.toastIsError ? Theme.danger : Theme.positive)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let p = store.pendingSend {
-                TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                    let left = max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0)
-                    HStack(spacing: 12) {
-                        ProgressView().controlSize(.small)
-                        Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…")
-                            .font(.callout.weight(.medium))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        Button("Undo") { store.undoSend() }.buttonStyle(.borderedProminent).keyboardShortcut("z", modifiers: .command)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .floatingPanel(tint: Theme.warning)
                 }
-                .padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
+                if let p = store.pendingSend {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                        let left = max(Int(p.deadline.timeIntervalSince(ctx.date).rounded(.up)), 0)
+                        HStack(spacing: 12) {
+                            ProgressView().controlSize(.small)
+                            Text("Sending \(p.event.replacingOccurrences(of: "_", with: " ").lowercased()) in \(left)s…")
+                                .font(.callout.weight(.medium))
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                            Button("Undo") { store.undoSend() }.buttonStyle(.borderedProminent).keyboardShortcut("z", modifiers: .command)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .floatingPanel(tint: Theme.warning)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .padding(Space.xl)
         }
         .motion(Motion.quick, value: store.pendingSend)
         .motion(Motion.quick, value: store.toast)

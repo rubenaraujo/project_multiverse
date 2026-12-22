@@ -23,28 +23,28 @@ struct ReviewView: View {
     }
 
     private var filterBar: some View {
-        HStack(spacing: 10) {
-            Picker("Show", selection: $severity) {
-                Text("All").tag("all"); Text("Blockers").tag("blocker"); Text("Optional").tag("optional"); Text("Pending").tag("pending")
+        HStack(spacing: Space.m) {
+            if (store.draft?.comments.count ?? 0) > 1 {
+                Picker("Show", selection: $severity) {
+                    Text("All").tag("all"); Text("Blockers").tag("blocker"); Text("Optional").tag("optional"); Text("Pending").tag("pending")
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().tint(.gray).accessibilityLabel("Filter comments")
+                Toggle("Group by file", isOn: $byFile).toggleStyle(.checkbox).font(.callout)
+                Text("\(filtered.count) of \(store.draft?.comments.count ?? 0)")
+                    .font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().tint(.gray).accessibilityLabel("Filter comments")
-            Toggle("Group by file", isOn: $byFile).toggleStyle(.checkbox).font(.callout)
             Spacer()
-            Text("\(filtered.count) of \(store.draft?.comments.count ?? 0)").font(.caption).foregroundStyle(Theme.muted)
+            Button { adding = true } label: { Label("Add comment", systemImage: "plus.bubble") }
+                .buttonStyle(.bordered).disabled(store.detail == nil)
+                .help("Add a general PR comment or an inline comment")
         }
     }
 
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Spacer()
-                    Button { adding = true } label: { Label("Add comment", systemImage: "plus.bubble") }
-                        .buttonStyle(.bordered).disabled(store.detail == nil)
-                        .help("Add a general PR comment or an inline comment")
-                }
-                .padding(.horizontal, Space.l)
+            LazyVStack(alignment: .leading, spacing: Space.l) {
+                filterBar
                 if let d = store.draft {
                     let hasReviewMessage = d.reviewMessage?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                     if store.detail?.stale == true, !d.sessionId.isEmpty, let pr = store.selected {
@@ -65,9 +65,9 @@ struct ReviewView: View {
                                 HStack {
                                     Text("Suggested review message").font(.headline)
                                     Spacer()
-                                    Button { store.submitting = true } label: { Label("Review & submit", systemImage: "paperplane") }
-                                        .buttonStyle(.borderedProminent)
-                                        .accessibilityLabel("Review and submit suggested review")
+                                    Button { store.submitting = true } label: { Label("Edit in Submit…", systemImage: "paperplane") }
+                                        .buttonStyle(.bordered)
+                                        .accessibilityLabel("Edit suggested review in Submit")
                                         .accessibilityHint("Opens the review form with the suggested verdict and message pre-filled")
                                         .help("Review the suggested verdict and message, then confirm before posting")
                                 }
@@ -86,7 +86,6 @@ struct ReviewView: View {
                             .foregroundStyle(Theme.muted)
                         }
                     }
-                    if d.comments.count > 1 { filterBar.padding(.horizontal, Space.l) }
                     if filtered.isEmpty && !d.comments.isEmpty {
                         Text("No comments match this filter.").foregroundStyle(Theme.muted).padding(.vertical, 8)
                     }
@@ -110,11 +109,11 @@ struct ReviewView: View {
                         Text("Skimmed: " + d.skimmed.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, Space.l)
                     }
                 } else {
-                    HStack(spacing: 10) {
-                        Image(systemName: "sparkles").foregroundStyle(Theme.info)
+                    HStack(spacing: Space.m) {
+                        Image(systemName: "sparkles").foregroundStyle(Theme.interactive)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("No AI review yet").font(.callout.weight(.semibold))
-                            Text("Run one to get comments you can accept, edit or drop.").font(.caption).foregroundStyle(Theme.muted)
+                            Text("No review generated yet").font(.callout.weight(.semibold))
+                            Text("Run an AI review to inspect suggested comments, or add your own.").font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
                     }
@@ -168,7 +167,7 @@ struct ReviewView: View {
                     }
                 }
             }
-            .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
+            .padding(Space.l + Space.xs).frame(maxWidth: Layout.workbenchWidth).frame(maxWidth: .infinity)
             .motion(Motion.quick, value: severity)
             .motion(Motion.quick, value: byFile)
         }
@@ -266,78 +265,99 @@ struct CommentCard: View {
 
     var body: some View {
         let accepted = comment.status == "accepted", dropped = comment.status == "dropped", posted = comment.status == "posted"
-        Card(tint: accepted ? Theme.accent : nil) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Text("\(index).").font(.headline).foregroundStyle(Theme.muted)
-                    Text(comment.title).font(.headline).strikethrough(dropped)
-                    Spacer()
+        Group {
+            if dropped {
+                HStack(spacing: Space.m) {
+                    Text("\(index).").font(.callout.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text(comment.title).font(.callout).strikethrough().foregroundStyle(Theme.muted).lineLimit(1)
                     if comment.scope != "general" {
-                        Badge(text: comment.severity == "blocker" ? "Blocker" : "Optional",
-                              color: comment.severity == "blocker" ? Theme.danger : Theme.info,
-                              icon: comment.severity == "blocker" ? "exclamationmark.octagon" : "lightbulb")
-                    }
-                    if posted { Badge(text: "Posted", color: Theme.info, icon: "paperplane.fill") }
-                    if comment.manual == true { Badge(text: "Yours", color: Theme.accent, icon: "person.fill") }
-                    else if comment.edited { Badge(text: "Edited", color: Theme.muted) }
-                }
-                if comment.scope == "general" {
-                    Label("General PR comment", systemImage: "bubble.left").foregroundStyle(Theme.muted)
-                } else {
-                    Button {
-                        store.diffFile = comment.path; store.focusLine = JumpTarget(path: comment.path, side: comment.side, line: comment.line); store.tab = .diff
-                    } label: {
-                        Label("\(comment.path):\(comment.line)", systemImage: "doc.text").font(Theme.mono)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(linkHovered ? Theme.info.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
-                    }
-                    .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
-                    .onHover { linkHovered = $0 }
-                }
-                if let inv = comment.invalid {
-                    Label("\(inv). It will go in the review body.", systemImage: "info.circle").font(.caption).foregroundStyle(Theme.warning)
-                }
-                MarkdownContent(text: comment.body).opacity(dropped ? 0.5 : 1)
-                if let s = comment.suggestion, !s.isEmpty {
-                    Text(s).font(Theme.mono).textSelection(.enabled).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.addBg, in: RoundedRectangle(cornerRadius: Radius.s))
-                }
-                if !posted { HStack(spacing: Space.m) {
-                    Button { Task { await store.setStatus(comment, "accepted") } } label: {
-                        Label {
-                            Text(accepted ? "Accepted" : "Accept")
-                        } icon: {
-                            Image(systemName: accepted ? "checkmark.circle.fill" : "checkmark.circle")
-                                .symbolEffect(.bounce, value: accepted)
-                        }
-                    }.prominent(accepted)
-                    Button { Task { await store.setStatus(comment, "dropped") } } label: {
-                        Label(dropped ? "Dropped" : "Drop", systemImage: "xmark.circle")
-                    }.buttonStyle(.bordered)
-                    Divider().frame(height: 16)
-                    Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
-                        .buttonStyle(.borderless).foregroundStyle(Theme.muted)
-                    if comment.manual != true {
-                        Button(action: onAsk) { Label("Ask AI", systemImage: "sparkles") }
-                            .buttonStyle(.borderless).foregroundStyle(Theme.muted)
+                        Text("\(comment.path):\(comment.line)").font(.caption.monospaced()).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer()
-                    if comment.manual == true {
-                        Button(role: .destructive) { confirmDelete = true } label: {
-                            Image(systemName: "trash")
+                    Text("Dropped").font(.caption).foregroundStyle(Theme.muted)
+                    Button { Task { await store.setStatus(comment, "pending") } } label: {
+                        Label("Restore", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                }
+                .padding(.horizontal, Space.l).padding(.vertical, Space.s)
+                .background(Theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: Radius.m))
+                .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Color.primary.opacity(0.06), lineWidth: 0.75))
+            } else {
+                Card(tint: accepted ? Theme.positive : nil) {
+                    VStack(alignment: .leading, spacing: Space.s + 2) {
+                        HStack(spacing: Space.s) {
+                            Text("\(index).").font(.headline).monospacedDigit().foregroundStyle(Theme.muted)
+                            Text(comment.title).font(.headline)
+                            Spacer()
+                            if comment.scope != "general" {
+                                Badge(text: comment.severity == "blocker" ? "Blocker" : "Optional",
+                                      color: comment.severity == "blocker" ? Theme.danger : Theme.interactive,
+                                      icon: comment.severity == "blocker" ? "exclamationmark.octagon" : "lightbulb")
+                            }
+                            if posted { Badge(text: "Posted", color: Theme.interactive, icon: "paperplane.fill") }
+                            if comment.manual == true { Badge(text: "Yours", color: Theme.positive, icon: "person.fill") }
+                            else if comment.edited { Badge(text: "Edited", color: Theme.muted) }
                         }
-                        .buttonStyle(.borderless).foregroundStyle(Theme.danger.opacity(0.85))
-                        .help("Delete comment").accessibilityLabel("Delete comment")
+                        if comment.scope == "general" {
+                            Label("General PR comment", systemImage: "bubble.left").foregroundStyle(Theme.muted)
+                        } else {
+                            Button {
+                                store.diffFile = comment.path; store.focusLine = JumpTarget(path: comment.path, side: comment.side, line: comment.line); store.tab = .diff
+                            } label: {
+                                Label("\(comment.path):\(comment.line)", systemImage: "doc.text").font(Theme.mono)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(linkHovered ? Theme.interactive.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
+                            }
+                            .buttonStyle(.plain).foregroundStyle(Theme.interactive).help("Show in diff")
+                            .onHover { linkHovered = $0 }
+                        }
+                        if let inv = comment.invalid {
+                            Label("\(inv). It will go in the review body.", systemImage: "info.circle").font(.caption).foregroundStyle(Theme.warning)
+                        }
+                        MarkdownContent(text: comment.body)
+                        if let s = comment.suggestion, !s.isEmpty {
+                            Text(s).font(Theme.mono).textSelection(.enabled).padding(Space.m).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Theme.addBg, in: RoundedRectangle(cornerRadius: Radius.s))
+                        }
+                        if !posted { HStack(spacing: Space.m) {
+                            Button { Task { await store.setStatus(comment, "accepted") } } label: {
+                                Label {
+                                    Text(accepted ? "Accepted" : "Accept")
+                                } icon: {
+                                    Image(systemName: accepted ? "checkmark.circle.fill" : "checkmark.circle")
+                                        .symbolEffect(.bounce, value: accepted)
+                                }
+                            }.prominent(accepted)
+                            Button { Task { await store.setStatus(comment, "dropped") } } label: {
+                                Label("Drop", systemImage: "xmark.circle")
+                            }.buttonStyle(.bordered)
+                            Divider().frame(height: 16)
+                            Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
+                                .buttonStyle(.borderless).foregroundStyle(Theme.muted)
+                            if comment.manual != true {
+                                Button(action: onAsk) { Label("Ask AI", systemImage: "text.bubble") }
+                                    .buttonStyle(.borderless).foregroundStyle(Theme.muted)
+                            }
+                            Spacer()
+                            if comment.manual == true {
+                                Button(role: .destructive) { confirmDelete = true } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless).foregroundStyle(Theme.danger.opacity(0.85))
+                                .help("Delete comment").accessibilityLabel("Delete comment")
+                            }
+                        }
+                        .font(.callout) }
                     }
                 }
-                .font(.callout) }
             }
         }
         .id(comment.id)
-        .background(store.focusComment == comment.id ? Theme.info.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
-        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.info, lineWidth: store.focusComment == comment.id ? 2 : 0))
+        .background(store.focusComment == comment.id ? Theme.interactive.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.interactive, lineWidth: store.focusComment == comment.id ? 2 : 0))
         .overlay(alignment: .topTrailing) {
-            if store.focusComment == comment.id {
+            if store.focusComment == comment.id && !dropped {
                 Text(comment.scope == "general" ? "j/k move · a accept · d drop" : "j/k move · a accept · d drop · o diff")
                     .font(.caption).foregroundStyle(Theme.info)
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.surface, in: Capsule()).padding(8)

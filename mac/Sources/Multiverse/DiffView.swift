@@ -12,6 +12,7 @@ struct DiffView: View {
     @AppStorage("showFileList") private var showFileList = true
     @AppStorage("diffFileListWidth") private var fileListWidth: Double = 280
     @State private var dragStartWidth: Double?
+    @State private var hoveringDivider = false
 
     private var current: DiffFile? { files.first { $0.path == store.diffFile } ?? files.first }
     @AppStorage("hideViewed") private var hideViewed = false
@@ -72,18 +73,28 @@ struct DiffView: View {
                 TextField("Filter files or search code", text: $filter).textFieldStyle(.roundedBorder).padding(.horizontal, Space.m).padding(.top, Space.m)
                     .accessibilityLabel("Filter files")
                 if !files.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("\(viewedCount) of \(files.count) files viewed").font(.caption).foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        HStack(spacing: Space.s) {
+                            Text("\(viewedCount)/\(files.count) viewed")
+                                .font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
                             Spacer()
-                            Toggle("Hide viewed", isOn: $hideViewed).toggleStyle(.checkbox).font(.caption)
-                            Button(viewedCount == files.count ? "Reset" : "Mark all") { store.setViewed(files.map(\.path), viewedCount != files.count) }
-                                .buttonStyle(.borderless).font(.caption)
+                            Menu {
+                                Toggle("Hide viewed", isOn: $hideViewed)
+                                Button(viewedCount == files.count ? "Reset viewed" : "Mark all viewed") {
+                                    store.setViewed(files.map(\.path), viewedCount != files.count)
+                                }
+                            } label: {
+                                Image(systemName: hideViewed ? "line.3.horizontal.decrease.circle.fill" : "ellipsis.circle")
+                                    .foregroundStyle(hideViewed ? Theme.interactive : Theme.muted)
+                            }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            .help("File list options")
+                            .accessibilityLabel("File list options")
                         }
-                        ProgressView(value: Double(viewedCount), total: Double(max(files.count, 1))).tint(Theme.accent)
+                        ProgressView(value: Double(viewedCount), total: Double(max(files.count, 1))).tint(Theme.positive)
                             .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, Space.m).padding(.vertical, Space.s)
                 }
                 List(selection: Binding(get: { current?.path }, set: { if let p = $0 { store.diffFile = p } })) {
                     ForEach(groups, id: \.dir) { g in
@@ -114,7 +125,7 @@ struct DiffView: View {
                 .onKeyPress("u") { nextUnviewed(); return .handled }
                 .onKeyPress("v") { if let c = current { store.toggleViewed(c.path) }; return .handled }
                 Divider().overlay(Theme.border)
-                Text("u next unviewed · v viewed · drag line # to comment")
+                Text(fileListWidth < 260 ? "u next · v viewed" : "u next · v viewed · drag line # to comment")
                     .font(.caption2).foregroundStyle(Theme.muted)
                     .lineLimit(1).truncationMode(.tail)
                     .padding(.horizontal, Space.m).padding(.vertical, 6)
@@ -125,9 +136,20 @@ struct DiffView: View {
                 .frame(width: 4)
                 .contentShape(Rectangle())
                 .onHover { inside in
-                    if inside { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
+                    if inside && !hoveringDivider {
+                        hoveringDivider = true
+                        NSCursor.resizeLeftRight.push()
+                    } else if !inside && hoveringDivider {
+                        hoveringDivider = false
+                        NSCursor.pop()
+                    }
                 }
-                .onDisappear { NSCursor.arrow.set() }
+                .onDisappear {
+                    if hoveringDivider {
+                        hoveringDivider = false
+                        NSCursor.pop()
+                    }
+                }
                 .gesture(
                     DragGesture(minimumDistance: 1)
                         .onChanged { value in

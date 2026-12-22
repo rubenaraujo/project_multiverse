@@ -117,7 +117,7 @@ struct PrTimelineView: View {
                 }
                 if t.truncated { Text("Showing the first 250 events.").font(.caption).foregroundStyle(Theme.muted) }
             }
-            .padding(Space.xl).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+            .padding(Space.xl).frame(maxWidth: Layout.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
         }
     }
 

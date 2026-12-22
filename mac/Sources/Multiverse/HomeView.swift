@@ -22,10 +22,17 @@ struct HomeView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label(waiting.isEmpty ? "You're all caught up" : "Nothing needs your review", systemImage: "checkmark.seal.fill")
-                        .font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: Space.xl) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.s) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(Typography.pageTitle)
+                            .foregroundStyle(Theme.positive)
+                            .accessibilityHidden(true)
+                        Text(waiting.isEmpty ? "You're all caught up" : "Nothing needs your review")
+                            .font(Typography.pageTitle)
+                            .foregroundStyle(Theme.text)
+                    }
                     Text(waiting.isEmpty
                          ? "No PRs are waiting on you. The list refreshes automatically."
                          : "These PRs are waiting on someone else. The list refreshes automatically.")
@@ -39,11 +46,11 @@ struct HomeView: View {
                     ReviewActivityCard(stats: store.reviewStats)
                 }
                 if !waiting.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
-                        stat(waiting.count, "Involved PRs", Theme.info)
-                        stat(approved, "approved by you", Theme.accent)
-                        stat(ready, "ready to merge", Theme.accent)
-                        stat(failing, "CI failing", failing > 0 ? Theme.danger : Theme.muted)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: Space.s)], spacing: Space.s) {
+                        stat(waiting.count, "Involved PRs", Theme.text)
+                        stat(approved, "Approved by you", Theme.text)
+                        stat(ready, "Ready to merge", Theme.text)
+                        stat(failing, "CI failing", failing > 0 ? Theme.danger : Theme.text)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Waiting on others").font(.headline)
@@ -70,7 +77,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(28).frame(maxWidth: 720).frame(maxWidth: .infinity)
+            .padding(Space.xl).frame(maxWidth: Layout.readingWidth).frame(maxWidth: .infinity)
         }
     }
 
@@ -207,7 +214,7 @@ private struct ReviewActivityCard: View {
     private func metric(value: String, title: String, detail: String, detailIcon: String?, detailColor: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(value)
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .font(Typography.displayMetric)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .foregroundStyle(Theme.text)

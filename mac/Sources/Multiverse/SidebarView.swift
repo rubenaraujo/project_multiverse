@@ -37,7 +37,7 @@ struct SidebarView: View {
             if store.runningCount > 0 || !store.queue.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Reviewing \(store.runningCount)" + (store.queue.isEmpty ? "" : " · \(store.queue.count) queued")).font(.caption)
+                    Text("Reviewing \(store.runningCount) PR\(store.runningCount == 1 ? "" : "s")" + (store.queue.isEmpty ? "" : " · \(store.queue.count) in queue")).font(.caption)
                     Spacer()
                     if !store.queue.isEmpty { Button("Clear queue") { store.clearQueue() }.buttonStyle(.borderless).font(.caption) }
                 }
@@ -220,7 +220,7 @@ struct SidebarView: View {
             Button("Review all (\(store.prs.count))", systemImage: "sparkles.rectangle.stack") { store.enqueue(store.prs) }
                 .disabled(store.prs.isEmpty)
         } label: {
-            ToolbarGlyph(name: "sparkles")
+            ToolbarGlyph(name: "sparkles.rectangle.stack")
         }
         .menuIndicator(.hidden).help("Review several PRs")
         .accessibilityLabel("Review several pull requests")

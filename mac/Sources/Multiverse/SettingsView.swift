@@ -103,7 +103,7 @@ struct SettingsView: View {
             if !collapsed { SaveStatus().padding(.horizontal, 6).padding(.bottom, 4) }
         }
         .padding(.horizontal, 8).padding(.bottom, 8).padding(.top, 12)
-        .frame(width: collapsed ? 80 : 230)
+        .frame(width: collapsed ? Layout.railCollapsed : Layout.railExpanded)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.surface)
         .onChange(of: query) { if let f = panes.first, !panes.contains(pane) { pane = f } }

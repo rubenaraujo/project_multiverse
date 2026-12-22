@@ -107,13 +107,18 @@ private struct SectionCard: View {
                     get: { onCount > 0 },
                     set: { v in for i in section.items.indices { section.items[i].enabled = v } }
                 )).labelsHidden().toggleStyle(.switch).tint(Theme.accent).help("Switch the whole area on or off")
-                if section.kind == "focus" {
-                    if !renaming {
-                        Button(action: startRename) { Image(systemName: "pencil") }
-                            .buttonStyle(.borderless).foregroundStyle(Theme.muted).help("Rename area").accessibilityLabel("Rename \(section.title)")
+                if section.kind == "focus" && !renaming {
+                    Menu {
+                        Button("Rename area", systemImage: "pencil", action: startRename)
+                        Divider()
+                        Button("Delete area", systemImage: "trash", role: .destructive, action: onDelete)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
-                    Button(action: onDelete) { Image(systemName: "trash") }
-                        .buttonStyle(.borderless).foregroundStyle(Theme.muted).help("Delete area").accessibilityLabel("Delete \(section.title)")
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .foregroundStyle(Theme.muted)
+                    .help("Actions for \(section.title)")
+                    .accessibilityLabel("Actions for \(section.title)")
                 }
             }
             if open {

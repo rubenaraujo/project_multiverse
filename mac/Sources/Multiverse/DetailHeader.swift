@@ -18,14 +18,14 @@ struct Header: View {
                 .buttonStyle(.bordered).disabled(true)
         } else if approveIsPrimary {
             Button { store.startNow(pr) } label: { Label(rerunLabel, systemImage: "sparkles") }
-                .buttonStyle(.bordered).tint(Theme.info).disabled(store.detail == nil).help("⌘↩")
+                .buttonStyle(.bordered).tint(Theme.interactive).disabled(store.detail == nil).help("⌘↩")
             Button { store.approving = true } label: { Label("Approve", systemImage: "checkmark.circle") }
                 .buttonStyle(.borderedProminent).disabled(store.detail == nil).help("The review found nothing to fix")
         } else {
             Button { store.startNow(pr) } label: {
                 phase == .queued ? Label("Queued · start now", systemImage: "clock") : Label(rerunLabel, systemImage: "sparkles")
             }
-            .prominent((store.draft == nil && !accepted) || phase == .queued).tint(Theme.info)
+            .prominent((store.draft == nil && !accepted) || phase == .queued).tint(Theme.interactive)
             .disabled(store.detail == nil).help("⌘↩")
         }
     }
@@ -60,12 +60,12 @@ struct Header: View {
             Text("**\(pr.author)** → **\(pr.repo)**").foregroundStyle(Theme.muted)
             if let d = store.detail {
                 Text("·").foregroundStyle(Theme.muted)
-                Text("+\(d.info.additions)").foregroundStyle(Theme.accent)
-                Text("−\(d.info.deletions)").foregroundStyle(Theme.danger)
-                Text("\(d.info.changedFiles) files").foregroundStyle(Theme.muted)
+                Text("+\(d.info.additions)").monospacedDigit().foregroundStyle(Theme.positive)
+                Text("−\(d.info.deletions)").monospacedDigit().foregroundStyle(Theme.danger)
+                Text("\(d.info.changedFiles) files").monospacedDigit().foregroundStyle(Theme.muted)
                 let failing = d.checks.filter { !["SUCCESS", "SKIPPED", "NEUTRAL"].contains($0.state.uppercased()) }
                 if d.checks.isEmpty { Text("· No checks").foregroundStyle(Theme.muted) }
-                else if failing.isEmpty { Label("Checks passing", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
+                else if failing.isEmpty { Label("Checks passing", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.positive) }
                 else { Label("\(failing.count) checks failing", systemImage: "xmark.circle.fill").foregroundStyle(Theme.danger) }
             }
         }
@@ -170,7 +170,7 @@ struct Header: View {
             if let d = store.detail { chips(d) }
             ReviewProgress(pr: pr)
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
+        .padding(.horizontal, Space.l + Space.xs).padding(.top, Space.m).padding(.bottom, Space.s)
         .sheet(isPresented: approving) { ApproveSheet(pr: pr) }
         .confirmationDialog("Discard the AI review of #\(String(pr.number))?", isPresented: $confirmDiscard) {
             Button("Discard AI review", role: .destructive) { Task { await store.discardReview() } }

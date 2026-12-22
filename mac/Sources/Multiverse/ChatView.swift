@@ -21,12 +21,12 @@ struct ChatView: View {
                                             .foregroundStyle(Theme.muted)
                                     }
                                     ForEach(["Summarize this PR in a few lines", "What are the riskiest changes?", "Is anything missing, such as tests or docs?"], id: \.self) { q in
-                                        Button { ask(q, chatCount: d.chat.count) } label: { Label(q, systemImage: "sparkles") }
+                                        Button { ask(q, chatCount: d.chat.count) } label: { Label(q, systemImage: "text.bubble") }
                                             .buttonStyle(.bordered).disabled(store.asking)
                                     }
                                 }
                                 .padding(Space.l)
-                                .frame(maxWidth: 720, alignment: .leading)
+                                .frame(maxWidth: Layout.readingWidth, alignment: .leading)
                                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.m))
                                 .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.border))
                             }
@@ -43,7 +43,7 @@ struct ChatView: View {
                             }
                             if store.asking { HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(Theme.muted) }.id("busy") }
                         }
-                        .padding(Space.l).frame(maxWidth: 760).frame(maxWidth: .infinity)
+                        .padding(Space.l).frame(maxWidth: Layout.readingWidth).frame(maxWidth: .infinity)
                     }
                     .textSelection(.enabled)
                     .onChange(of: d.chat.count) { _, _ in animate { proxy.scrollTo(d.chat.last?.id, anchor: .bottom) } }
@@ -55,7 +55,7 @@ struct ChatView: View {
                 QuestionField(text: $question, busy: store.asking) {
                     ask(question, chatCount: d.chat.count)
                 }
-                .padding(Space.m).frame(maxWidth: 760).frame(maxWidth: .infinity)
+                .padding(Space.m).frame(maxWidth: Layout.readingWidth).frame(maxWidth: .infinity)
             }
         } else {
             StateView(icon: "sparkles", title: "Run a review first", message: "Questions need the review context. Use “Run review” above.")

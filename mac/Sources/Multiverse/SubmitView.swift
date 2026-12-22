@@ -117,7 +117,7 @@ struct SubmitView: View {
                     if sending { SendingStrip(text: "Sending review") }
                     if let r = result { ResultCard(result: r) }
                 }
-                .padding(20).frame(maxWidth: 860).frame(maxWidth: .infinity)
+                .padding(Space.l + Space.xs).frame(maxWidth: Layout.workbenchWidth).frame(maxWidth: .infinity)
                 .motion(Motion.quick, value: event)
             }
             .onAppear {
@@ -153,7 +153,7 @@ struct SubmitView: View {
         var w: [String] = []
         if event == "APPROVE" && blockers > 0 { w.append("You are approving with \(blockers) accepted blocker\(blockers == 1 ? "" : "s").") }
         if event == "REQUEST_CHANGES" && blockers == 0 { w.append("Requesting changes without any accepted blocker.") }
-        if event == "COMMENT" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Nothing to post: no accepted comments and no message.") }
+        if event == "COMMENT" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Add a message or accept at least one comment to submit.") }
         if event == "REQUEST_CHANGES" && acc.isEmpty && message.trimmingCharacters(in: .whitespaces).isEmpty { w.append("Request changes needs a review message or an accepted inline comment.") }
         if undecided > 0 { w.append("\(undecided) comment\(undecided == 1 ? " is" : "s are") still undecided and won't be sent.") }
         if staleInline { w.append("Some accepted inline comments are from an older commit. Drop them before posting.") }
