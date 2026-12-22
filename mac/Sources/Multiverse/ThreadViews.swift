@@ -16,10 +16,9 @@ struct CopyButton: View {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(.caption)
                 .foregroundStyle(copied ? Theme.accent : Theme.muted)
-                .padding(3)
-                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(HoverCopy())
         .help(copied ? "Copied" : help)
         .accessibilityLabel(help)
     }
@@ -111,7 +110,11 @@ struct ThreadCard: View {
                     .background(linkHovered ? Theme.info.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.s))
             }
             .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
-            .onHover { linkHovered = $0 }
+            .onHover { inside in
+                linkHovered = inside
+                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .onDisappear { if linkHovered { NSCursor.pop(); linkHovered = false } }
             CopyButton(
                 text: (thread.line ?? thread.originalLine).map { "\(thread.path):\($0)" } ?? thread.path,
                 help: "Copy file and line"
