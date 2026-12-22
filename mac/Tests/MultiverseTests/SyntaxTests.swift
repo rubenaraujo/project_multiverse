@@ -59,7 +59,7 @@ import Testing
         }
 
         @Test func walkthroughSelectionIncludesClaimsSnippetsAndChecks() {
-            let claim = WalkClaim(
+            let multiLineClaim = WalkClaim(
                 text: "The first statement.",
                 path: "Sources/Feature.swift",
                 startLine: 10,
@@ -71,14 +71,26 @@ import Testing
                     WalkSnippetLine(line: 12, text: "return value"),
                 ]
             )
-            let rendered = walkthroughSelectableText(claims: [claim], checks: ["Check the contract."])
+            let singleLineClaim = WalkClaim(
+                text: "The second statement.",
+                path: "Sources/Feature.swift",
+                startLine: 20,
+                endLine: 20,
+                changed: true,
+                snippet: [
+                    WalkSnippetLine(line: 20, text: "let single = true"),
+                ]
+            )
+            let rendered = walkthroughSelectableText(claims: [multiLineClaim, singleLineClaim], checks: ["Check the contract."])
             let text = rendered.attributedString.string
             #expect(text.contains("The first statement."))
             #expect(text.contains("let value = 1"))
             #expect(text.contains("return value"))
+            #expect(text.contains("The second statement."))
+            #expect(text.contains("let single = true"))
             #expect(text.contains("What to check"))
             #expect(text.contains("Check the contract."))
-            #expect(rendered.codeRanges.count == 1)
+            #expect(rendered.codeRanges.count == 2)
             let linkRange = (text as NSString).range(of: "Open in Diff")
             #expect(linkRange.location != NSNotFound)
             let link = rendered.attributedString.attribute(.link, at: linkRange.location, effectiveRange: nil) as? URL
@@ -88,7 +100,7 @@ import Testing
             #expect(referenceStyle?.paragraphSpacing == Space.l)
             let codeStartStyle = rendered.attributedString.attribute(.paragraphStyle, at: rendered.codeRanges[0].location, effectiveRange: nil) as? NSParagraphStyle
             #expect(codeStartStyle?.paragraphSpacing == Space.xs)
-            #expect(codeStartStyle?.paragraphSpacingBefore == Space.l)
+            #expect(codeStartStyle?.paragraphSpacingBefore == 0)
             #expect(codeStartStyle?.lineSpacing == 0)
             let middleLine = (text as NSString).range(of: "value += 1")
             let middleStyle = rendered.attributedString.attribute(.paragraphStyle, at: middleLine.location, effectiveRange: nil) as? NSParagraphStyle
@@ -97,9 +109,13 @@ import Testing
             #expect(middleStyle?.lineSpacing == 0)
             let lastLine = (text as NSString).range(of: "return value")
             let codeEndStyle = rendered.attributedString.attribute(.paragraphStyle, at: lastLine.location, effectiveRange: nil) as? NSParagraphStyle
-            #expect(codeEndStyle?.paragraphSpacing == Space.l)
+            #expect(codeEndStyle?.paragraphSpacing == Space.l + Space.s)
             #expect(codeEndStyle?.paragraphSpacingBefore == 0)
             #expect(codeEndStyle?.lineSpacing == 0)
+            let singleLineStyle = rendered.attributedString.attribute(.paragraphStyle, at: rendered.codeRanges[1].location, effectiveRange: nil) as? NSParagraphStyle
+            #expect(singleLineStyle?.paragraphSpacingBefore == 0)
+            #expect(singleLineStyle?.paragraphSpacing == Space.l + Space.s)
+            #expect(singleLineStyle?.lineSpacing == 0)
         }
 
         @Test func codeReferencesOpenChangedLinesInTheApp() {

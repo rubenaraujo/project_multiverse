@@ -612,6 +612,7 @@ struct ThreadInline: View {
     let thread: ReviewThread
     let me: String
     @State private var busy = false
+    @State private var hoveredComment: Int?
     private var collapsed: Bool { store.collapsedThreads.contains(thread.id) }
 
     var body: some View {
@@ -641,7 +642,7 @@ struct ThreadInline: View {
                     .buttonStyle(.plain).font(.caption).foregroundStyle(Theme.info)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            if !collapsed { ForEach(Array(thread.comments.enumerated()), id: \.offset) { _, c in
+            if !collapsed { ForEach(Array(thread.comments.enumerated()), id: \.offset) { idx, c in
                 Divider().overlay(Theme.border)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -649,10 +650,14 @@ struct ThreadInline: View {
                         if c.author == me { Badge(text: "You", color: Theme.info) }
                         else if c.author == store.detail?.info.author.login { Badge(text: "Author", color: Theme.info) }
                         else { Badge(text: "Reviewer", color: Theme.muted) }
+                        Spacer(minLength: 0)
+                        CopyButton(text: c.body, help: "Copy message")
+                            .opacity(hoveredComment == idx ? 1 : 0)
                     }
                     MarkdownContent(text: c.body).font(.callout)
                 }
                 .padding(12)
+                .onHover { inside in hoveredComment = inside ? idx : (hoveredComment == idx ? nil : hoveredComment) }
             } }
         }
         .opacity(thread.isResolved || !thread.isMine(me: me) ? 0.75 : 1)

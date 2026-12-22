@@ -1,4 +1,29 @@
+import AppKit
 import SwiftUI
+
+struct CopyButton: View {
+    let text: String
+    var help: String = "Copy"
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.caption)
+                .foregroundStyle(copied ? Theme.accent : Theme.muted)
+                .padding(3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(copied ? "Copied" : help)
+        .accessibilityLabel(help)
+    }
+}
 
 /// A GitHub review thread in the Review tab: shows what is new since you last spoke and lets you reply, with an AI suggestion, or close it.
 struct ThreadCard: View {
@@ -46,7 +71,11 @@ struct ThreadCard: View {
         if mine && !thread.isResolved && !newIdx.isEmpty {
             if let s = ready {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Suggested reply", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.info)
+                    HStack {
+                        Label("Suggested reply", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.info)
+                        Spacer(minLength: 0)
+                        CopyButton(text: s.body, help: "Copy suggested reply")
+                    }
                     MarkdownContent(text: s.body).font(.callout)
                     if let n = s.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
                     HStack(spacing: 8) {
@@ -83,6 +112,10 @@ struct ThreadCard: View {
             }
             .buttonStyle(.plain).foregroundStyle(Theme.info).help("Show in diff")
             .onHover { linkHovered = $0 }
+            CopyButton(
+                text: (thread.line ?? thread.originalLine).map { "\(thread.path):\($0)" } ?? thread.path,
+                help: "Copy file and line"
+            )
             if !mine {
                 Label("Started by \(thread.starter)", systemImage: "person.fill")
                     .font(.caption).foregroundStyle(Theme.muted)
@@ -180,6 +213,7 @@ struct ThreadCommentRow: View {
     let me: String
     let prAuthor: String?
     var isNew = false
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -190,11 +224,15 @@ struct ThreadCommentRow: View {
                     Text(d.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(Theme.muted)
                 }
                 if isNew { Badge(text: "New", color: Theme.accent) }
+                Spacer(minLength: 0)
+                CopyButton(text: comment.body, help: "Copy message")
+                    .opacity(hovering ? 1 : 0)
             }
             MarkdownContent(text: comment.body).font(.callout)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(isNew ? 8 : 0)
         .background(isNew ? Theme.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
+        .onHover { hovering = $0 }
     }
 }

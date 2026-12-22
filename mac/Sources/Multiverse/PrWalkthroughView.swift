@@ -50,7 +50,7 @@ func walkthroughSelectableText(claims: [WalkClaim], checks: [String]) -> Walkthr
             .font: bodyFont,
             .foregroundColor: NSColor.labelColor,
         ])
-        append(body, style: paragraphStyle(lineSpacing: Space.xs, spacingAfter: hasSnippet ? Space.xs : Space.m))
+        append(body, style: paragraphStyle(lineSpacing: Space.xs, spacingAfter: Space.xs))
 
         let lineRange = claim.endLine > claim.startLine ? "\(claim.startLine)–\(claim.endLine)" : String(claim.startLine)
         let reference = NSMutableAttributedString(string: "\(claim.path):\(lineRange)", attributes: [
@@ -96,19 +96,6 @@ func walkthroughSelectableText(claims: [WalkClaim], checks: [String]) -> Walkthr
                 tailIndent: -Space.m
             )
             let codeRange = append(code, style: codeStyle)
-            let firstBreak = (code.string as NSString).range(of: "\n")
-            let firstLineLength = firstBreak.location == NSNotFound ? codeRange.length : NSMaxRange(firstBreak)
-            output.addAttribute(
-                .paragraphStyle,
-                value: paragraphStyle(
-                    spacingBefore: Space.l,
-                    spacingAfter: Space.xs,
-                    headIndent: Space.m,
-                    firstLineHeadIndent: Space.m,
-                    tailIndent: -Space.m
-                ),
-                range: NSRange(location: codeRange.location, length: firstLineLength)
-            )
             let lastBreak = (code.string as NSString).range(of: "\n", options: .backwards)
             let lastLineOffset = lastBreak.location == NSNotFound ? 0 : NSMaxRange(lastBreak)
             let finalLineRange = NSRange(
@@ -118,7 +105,7 @@ func walkthroughSelectableText(claims: [WalkClaim], checks: [String]) -> Walkthr
             output.addAttribute(
                 .paragraphStyle,
                 value: paragraphStyle(
-                    spacingAfter: Space.l,
+                    spacingAfter: Space.l + Space.s,
                     headIndent: Space.m,
                     firstLineHeadIndent: Space.m,
                     tailIndent: -Space.m
@@ -221,7 +208,8 @@ private struct SelectableWalkthroughText: NSViewRepresentable {
         nsView.frame.size.width = width
         textContainer.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layoutManager.ensureLayout(for: textContainer)
-        return CGSize(width: width, height: ceil(layoutManager.usedRect(for: textContainer).height))
+        let trailingCardPadding = checks.isEmpty && claims.last?.snippet.isEmpty == false ? Space.s : 0
+        return CGSize(width: width, height: ceil(layoutManager.usedRect(for: textContainer).height + trailingCardPadding))
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

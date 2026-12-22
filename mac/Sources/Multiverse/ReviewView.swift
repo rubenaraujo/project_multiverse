@@ -7,6 +7,7 @@ struct ReviewView: View {
     @State private var asking: DraftComment?
     @State private var adding = false
     @AppStorage("ui.showOtherThreads") private var showOthers = false
+    @State private var showResolved = false
     @State private var severity = "all"
     @State private var byFile = false
 
@@ -140,10 +141,30 @@ struct ReviewView: View {
                     }
                     let resolved = shown.filter(\.isResolved)
                     if !resolved.isEmpty {
-                        DisclosureGroup("Resolved threads (\(resolved.count))") {
-                            VStack(spacing: 10) { ForEach(resolved) { ThreadCard(thread: $0, me: me) } }.padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                animate { showResolved.toggle() }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Theme.muted)
+                                        .rotationEffect(.degrees(showResolved ? 90 : 0))
+                                    Text("Resolved threads (\(resolved.count))")
+                                        .font(.headline)
+                                    Spacer()
+                                }
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityValue(showResolved ? "Expanded" : "Collapsed")
+                            if showResolved {
+                                VStack(spacing: 10) { ForEach(resolved) { ThreadCard(thread: $0, me: me) } }
+                                    .padding(.top, 8)
+                            }
                         }
-                        .font(.headline).padding(.top, 8).padding(.horizontal, Space.l)
+                        .padding(.top, 8).padding(.horizontal, Space.l)
                     }
                 }
             }
